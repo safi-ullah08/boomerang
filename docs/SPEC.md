@@ -417,18 +417,6 @@ The plan is finalist first. Submissions close on Sunday 6 December at 12:00 pm E
 - **The Hedera plan:** a second deployment on Hedera, the swap adapter pointed at SaucerSwap, and one real decision-making agent. The cutoff stands: start only if everything else is built and the safe recording is done by Saturday night.
 - **The watcher: a fixed rule as the floor, with a guardian agent on top (under consideration).** The rule still cancels any held payment to an unlisted address. The agent can cancel or flag more than the rule does and never less, so a fooled agent cannot lose money. It reads numbers and addresses only, never free text an attacker can write. This replaces the statistical scorer as the stretch goal.
 
-**Scores on the event's rubric, and what would raise them**
-
-One imagined judge, using the five criteria on the Agentic Markets page, and assuming the demo runs as planned.
-
-- **Technicality, 8.** A custom ledger, key registry and policy, a vault-enforced round trip, and nineteen rules under a fuzzer. Towards a 9: symbolic execution of the vault's core accounting, described as symbolically checked and not as formally verified, or a second adapter.
-- **Originality, 7 to 8.** The hold and cancel already exist in Circle's Recoverable Wrapper Tokens paper and in UnSend, and spending limits are crowded. It is an 8 if the first sentence is the stolen spending key and the prior work is named. Towards a 9: the open key challenge running live, the hijacked swap refused by the vault, a held payment swapped to a stablecoin while staying cancellable, and the watcher shown as a guardian who can only give money back.
-- **Practicality, 8.** Pitched trading first: no seller waits, nobody has to accept a new token, and a stolen key can trade but never withdraw. Towards a 9, two things. First, a swap cap, so a stolen key cannot churn trades and bleed fees. Its size is not decided. Second, nothing mocked: every demo step is a real transaction on a live deployment that judges can open and try.
-- **Usability, 7 to 8.** Not scoreable until the interface exists. A 7 is one clear page: the balance, held payments with their countdowns, and a cancel button. An 8 adds a settings page in plain words, such as "my agent can spend 50 dollars a day", with names shown instead of addresses. What caps it is setup, since a passkey, three rule keys and a watcher is a lot to ask. Towards a 9: a guided setup on one screen.
-- **Wow factor, 8 to 9.** A published key, and money visibly coming back.
-
-Overall a solid 8.
-
 **Custodian question (parked).** No platform key can move user funds, and a watcher can only cancel, which sends money back to its owner. Safi's view is that the exposure comes from the contracts being upgradable: the policy answers yes or no to an unwrap, so a bad upgrade could refuse everyone, which is a power to freeze. One idea, not adopted: an exit the policy can never block, so an owner with the passkey can always unwrap settled funds, perhaps after a delay. Whether any of this makes the platform a custodian is a question for a lawyer.
 
 ## Under consideration
