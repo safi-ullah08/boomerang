@@ -28,6 +28,12 @@ interface IPolicy {
     /// @return The decision: reject, settle at once, or hold.
     function check(Action calldata action) external view returns (Decision);
 
+    /// @notice Decide one action and, if it is allowed, count it against the key's budget. Called only by a
+    /// protected token from the vault factory, on every payment.
+    /// @param action The request.
+    /// @return The decision: reject, settle at once, or hold.
+    function spend(Action calldata action) external returns (Decision);
+
     /// @notice Set or change an agent key's budget.
     /// @param ruleSignatures Rule key signatures over the change.
     function setBudget(address owner, address key, Budget calldata budget, bytes[] calldata ruleSignatures) external;
