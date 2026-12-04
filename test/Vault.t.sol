@@ -439,7 +439,8 @@ contract VaultTest is VaultSetup {
     }
 
     function testFuzz_ReceiveFor_OnlyOtherFactoryVaults(address caller) public {
-        vm.assume(caller != address(wethVault));
+        // Any other factory vault may call; the vault itself may not.
+        vm.assume(caller == address(usdcVault) || !factory.isVault(caller));
         vm.prank(caller);
         vm.expectRevert(IVault.NotVault.selector);
         usdcVault.receiveFor(caller);
