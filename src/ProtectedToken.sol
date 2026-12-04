@@ -11,8 +11,10 @@ import {
     Decision,
     HeldPayment,
     PaymentStatus,
+    PasskeyApproval,
     PaymentTerms,
-    PendingUnwrap
+    PendingUnwrap,
+    UnwrapApproval
 } from "./interfaces/Types.sol";
 
 /// @title ProtectedToken
@@ -58,6 +60,19 @@ contract ProtectedToken is IProtectedToken {
     // receiver with many small held payments grows it (each one costs that sender a payment and budget); batch
     // cancel (#8) will revisit the structure.
     mapping(address account => uint256[]) internal _incoming;
+
+    // ---------------------------------------------------------------- passkey approvals (shared by #7 and #9)
+
+    bytes32 internal constant DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 internal constant PASSKEY_APPROVAL_TYPEHASH = keccak256(
+        "PasskeyApproval(address owner,address token,address recipient,uint256 amount,uint256 nonce,uint64 deadline)"
+    );
+    bytes32 internal constant UNWRAP_APPROVAL_TYPEHASH =
+        keccak256("UnwrapApproval(address owner,address token,uint256 amount,uint256 nonce,uint64 deadline)");
+
+    /// @dev Passkey approval nonces, per owner. One nonce space for payments and unwraps.
+    mapping(address owner => mapping(uint256 nonce => bool)) internal _nonceUsed;
 
     /// @param asset_ The asset: zero for native ETH, otherwise an ERC-20.
     /// @param vault_ The vault that holds the asset.
@@ -217,8 +232,23 @@ contract ProtectedToken is IProtectedToken {
     }
 
     /// @inheritdoc IProtectedToken
-    function isNonceUsed(address, uint256) external pure returns (bool) {
-        return false; // ponytail: #9. No approval can be used until payApproved exists.
+    function isNonceUsed(address owner, uint256 nonce) external view returns (bool) {
+        return _nonceUsed[owner][nonce];
+    }
+
+    /// @notice The EIP-712 hash the owner's passkey signs to approve one payment.
+    function passkeyApprovalDigest(PasskeyApproval calldata a) public view returns (bytes32) {
+        return _hashTyped(
+            keccak256(
+                abi.encode(PASSKEY_APPROVAL_TYPEHASH, a.owner, a.token, a.recipient, a.amount, a.nonce, a.deadline)
+            )
+        );
+    }
+
+    /// @notice The EIP-712 hash the owner's passkey signs to approve one unwrap.
+    function unwrapApprovalDigest(UnwrapApproval calldata a) public view returns (bytes32) {
+        return
+            _hashTyped(keccak256(abi.encode(UNWRAP_APPROVAL_TYPEHASH, a.owner, a.token, a.amount, a.nonce, a.deadline)));
     }
 
     // ---------------------------------------------------------------- internals
@@ -314,5 +344,24 @@ contract ProtectedToken is IProtectedToken {
             if (d <= type(uint8).max) return uint8(d);
         }
         return 18;
+    }
+
+    /// @dev Spends one passkey approval: fails once `deadline` has passed, if `nonce` was used, or if `digest` was
+    /// not signed by `owner`'s passkey. The approval must name this token; callers build `digest` with it.
+    function _usePasskey(address owner, bytes32 digest, uint256 nonce, uint64 deadline, bytes calldata sig) internal {
+        if (block.timestamp > deadline) revert ApprovalExpired();
+        if (_nonceUsed[owner][nonce]) revert ApprovalUsed();
+        if (!registry.verifyPasskey(owner, digest, sig)) revert BadApproval();
+        _nonceUsed[owner][nonce] = true;
+    }
+
+    /// @dev EIP-712 hash under this token's own domain, so an approval for one token or chain is void on another.
+    function _hashTyped(bytes32 structHash) internal view returns (bytes32) {
+        bytes32 domain = keccak256(
+            abi.encode(
+                DOMAIN_TYPEHASH, keccak256("Boomerang ProtectedToken"), keccak256("1"), block.chainid, address(this)
+            )
+        );
+        return keccak256(abi.encodePacked("\x19\x01", domain, structHash));
     }
 }
