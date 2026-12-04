@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boomerang spec</title><style>
+:root{--bg:#f3f5f4;--ink:#16211f;--muted:#56635f;--panel:#fff;--line:#c9d1ce;--accent:#0b6e63;--accent-soft:#d6ece8}
+@media (prefers-color-scheme:dark){:root{--bg:#101716;--ink:#e4ebe9;--muted:#9fb0ab;--panel:#18211f;--line:#34423f;--accent:#56c7b8;--accent-soft:#143a35}}
+*{box-sizing:border-box}
+html{background:var(--bg);scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{display:grid;grid-template-columns:240px minmax(0,1fr);gap:40px;max-width:1120px;margin:0 auto;padding:32px 24px 80px}
+nav{position:sticky;top:24px;align-self:start;max-height:calc(100vh - 48px);overflow:auto;font-size:14px}
+nav .t{font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:12px;margin-bottom:8px}
+nav ul{list-style:none;margin:0;padding:0}
+nav ul ul{display:none}
+nav li{margin:0}
+nav a{display:block;padding:5px 10px;border-left:2px solid var(--line);color:var(--muted);text-decoration:none}
+nav a:hover{color:var(--accent);border-color:var(--accent)}
+main{min-width:0;max-width:760px}
+h1{font-size:30px;line-height:1.2;margin:0 0 8px}
+h2{font-size:22px;margin:48px 0 12px;padding-top:20px;border-top:1px solid var(--line)}
+h3{font-size:17px;margin:28px 0 8px}
+p,li{overflow-wrap:anywhere}
+a{color:var(--accent)}
+strong{font-weight:600}
+code{font:13.5px/1.4 "IBM Plex Mono",ui-monospace,Menlo,monospace;background:var(--accent-soft);padding:1px 5px;border-radius:4px}
+.tw{overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{background:var(--accent-soft);font-weight:600}
+tr:last-child td{border-bottom:0}
+blockquote{margin:16px 0;padding:8px 16px;border-left:3px solid var(--accent);background:var(--panel)}
+@media (max-width:820px){.wrap{grid-template-columns:1fr;gap:16px;padding:20px 16px 60px}nav{position:static;max-height:none}}
+@media print{nav{display:none}.wrap{display:block}}
+</style></head>
+<body><div class="wrap"><nav><div class="t">Sections</div><div class="toc">
+<ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#scope">Scope</a></li>
+<li><a href="#actors-and-keys">Actors and keys</a></li>
+<li><a href="#components">Components</a></li>
+<li><a href="#payment-rules">Payment rules</a></li>
+<li><a href="#swaps-inside-the-vault">Swaps inside the vault</a></li>
+<li><a href="#rule-changes-key-replacement-and-unwrapping">Rule changes, key replacement and unwrapping</a></li>
+<li><a href="#rules-that-must-always-hold">Rules that must always hold</a></li>
+<li><a href="#demo-flow">Demo flow</a></li>
+<li><a href="#open-decisions-and-risks">Open decisions and risks</a></li>
+<li><a href="#under-consideration">Under consideration</a></li>
+</ul>
+</div>
+</nav><main><h1 id="boomerang-protected-token-for-agent-payments-hackathon-spec">Boomerang: protected token for agent payments, hackathon spec</h1>
+<p>@Safi</p>
+<h2 id="summary">Summary</h2>
+<p>A protected token that carries its owner's spending rules, so a hijacked or tricked agent can lose at most its budget, and anything it does lose to a stranger can be cancelled before the money moves on.</p>
+<ul>
+<li><strong>Who it protects:</strong> people and businesses that give an AI agent money to spend.</li>
+<li><strong>Against what:</strong> a stolen agent key, and an agent tricked into paying the wrong party.</li>
+<li><strong>What the user gives up:</strong> a stranger who is paid cannot re-spend the money until a hold ends, and leaving the system needs a human.</li>
+<li><strong>Principle:</strong> the agent spends, the human sets the rules. Finality is decided by the owner.</li>
+</ul>
+<p>The real asset never moves. It stays in the vault, and only claims on it change hands.</p>
+<p><strong>Protected by default</strong></p>
+<ul>
+<li><strong>The thesis:</strong> everything an agent sends to someone untrusted stays protected and can come back. A budget alone only caps a loss. The hold returns it.</li>
+<li><strong>No plain pay-outs in the core:</strong> a payment never leaves as an ordinary asset on the agent's authority. That idea was considered for merchants and dropped from the core.</li>
+<li><strong>The budget is a second layer:</strong> it caps how much can be in flight at once, on top of the hold. It adds protection and replaces none.</li>
+<li><strong>Exceptions are opt-ins:</strong> anything that weakens the default, such as instant pay-outs to a merchant, is switched on by the owner at their own risk.</li>
+<li><strong>Opting in is loosening:</strong> it needs the owner's approval, waits out a delay, and is announced on-chain so the owner is notified. A thief cannot switch one on quietly.</li>
+<li><strong>The known cost:</strong> a merchant who will not wait for settlement can be paid at once only from the discretionary budget, and only if the owner has opted in to one. Anything above that small cap, to a seller who is not on the trusted list, still waits out the hold.&#32;</li>
+</ul>
+<h2 id="scope">Scope</h2>
+<p>The hackathon build covers agent payments only. The same contracts are meant to serve exchanges and personal wallets later.</p>
+<p><strong>Scope</strong></p>
+<ul>
+<li><strong>Focus:</strong> agent spending, and agents using DeFi safely through the in-vault swap. That is the main demo.</li>
+<li><strong>Theft, not commerce:</strong> a theft has a clear victim, so the owner cancels alone and no judge is needed. A disagreement between a buyer and a seller needs someone to rule on it, and this build does not solve that.</li>
+<li><strong>Merchants:</strong> not protected against a buyer who cancels. Arbitration for merchants can be an opt-in layer later, since judges would slow every payment if they were built in.</li>
+<li><strong>Other DeFi:</strong> lending and similar protocols each need their own adapter, left for later.</li>
+<li><strong>One shared vault:</strong> kept. Payments stay ledger entries and unwrap stays the only exit. A vault per person was considered and set aside, because every payment would then release real assets.</li>
+</ul>
+<p><strong>Must build</strong></p>
+<ul>
+<li>Wrap and unwrap two assets, 1:1, with one swap route between them that never leaves the vault.</li>
+<li>A spending budget for the agent, counted over a time window.</li>
+<li>A trusted list of addresses, set by the owner.</li>
+<li>A hold on payments to strangers, which the owner can cancel.</li>
+<li>Passkey approval for any payment above the budget.</li>
+<li>Rule changes by the owner's keys only.</li>
+<li>A two-agent demo.</li>
+</ul>
+<p><strong>Stretch</strong></p>
+<ul>
+<li>Replacing a lost key with the passkey, on a delay.</li>
+<li>A monitoring view that lists transfers, holds and budget used.</li>
+</ul>
+<p><strong>Left out</strong></p>
+<ul>
+<li>Exchange and personal-wallet flows.</li>
+<li>Any DeFi use beyond the one swap route, such as lending or providing liquidity.</li>
+<li>Identity checks at the exit.</li>
+<li>Disputes judged by a third party, and any clawback after the hold ends.</li>
+</ul>
+<h2 id="actors-and-keys">Actors and keys</h2>
+<p>Spending takes one key, anything larger takes the passkey, and changing the rules takes three keys.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Held by</th>
+<th>Can</th>
+<th>Cannot</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Agent key</td>
+<td>The agent</td>
+<td>Pay from its settled balance, within the budget</td>
+<td>Exceed the budget, change any rule, edit the trusted list, unwrap</td>
+</tr>
+<tr>
+<td>Passkey</td>
+<td>The owner, on their own device</td>
+<td>Approve a payment above the budget, approve an unwrap, start a key replacement</td>
+<td>Change rules on its own</td>
+</tr>
+<tr>
+<td>Rule keys (three, ideally hardware wallets)</td>
+<td>The owner</td>
+<td>Change the budget, trusted list and hold length; veto a key replacement</td>
+<td>Be replaced instantly</td>
+</tr>
+<tr>
+<td>Receiver</td>
+<td>Another agent or a person</td>
+<td>See whether a payment is held or settled; spend it once settled</td>
+<td>Forward or unwrap held tokens</td>
+</tr>
+<tr>
+<td>Upgrade signers</td>
+<td>Several people with separate keys</td>
+<td>Upgrade the policy code</td>
+<td>Touch the vault</td>
+</tr>
+</tbody>
+</table></div>
+<p>The platform holds no user key and no identity data.</p>
+<h2 id="components">Components</h2>
+<p>Two contracts with a hard boundary between them: a vault that never changes and policy code that can.</p>
+<p><strong>Vault</strong></p>
+<ul>
+<li>Holds the real asset and issues or burns the protected token 1:1.</li>
+<li>Its only other function lets an approved swap adapter exchange one held asset for another in a single transaction. It stays small enough to test exhaustively and formally verify.</li>
+<li>Not upgradable.</li>
+</ul>
+<p><strong>Policy code</strong></p>
+<ul>
+<li>Holds the logic for budgets, trusted lists, holds, passkey approvals and key replacement.</li>
+<li>Upgradable, but only by several signers with separate keys, so one compromised key cannot change it.</li>
+<li>Proposed: every upgrade waits out a delay, so users can leave before it takes effect.</li>
+</ul>
+<p><strong>Swap adapter</strong></p>
+<ul>
+<li>Takes one real asset from the vault, trades it on an existing Uniswap pool and returns the proceeds to the vault, all in one transaction.</li>
+<li>Never sends anything to a wallet. The vault checks that it received at least the minimum before the swap counts.</li>
+<li>Kept separate from the vault so the vault's own code stays small.</li>
+</ul>
+<p><strong>The round-trip rule for every adapter</strong></p>
+<ul>
+<li><strong>The rule:</strong> whatever an adapter takes out of the vault, value of at least a set minimum comes back in the same transaction, credited to the same owner, or the whole transaction is undone.</li>
+<li><strong>Who enforces it:</strong> the vault, whatever the adapter's code does. A buggy or hostile adapter is bounded by it, so other teams could write adapters without being trusted.</li>
+<li><strong>What it covers:</strong> any deposit that returns a receipt token at once, such as a lending deposit, liquid staking, a pool share or a yield vault. The receipt is held for the owner as a protected balance.</li>
+<li><strong>What it does not cover:</strong> borrowing, where a liquidation can take collateral with no action from the owner. Bridging, where the asset leaves the chain. Withdrawal queues, where the money returns days later in a separate transaction.</li>
+<li><strong>Bridging is an exit:</strong> it goes through unwrap, with the passkey, and the owner knows the money is leaving protection.</li>
+<li><strong>Lending is supply-only by default:</strong> an agent can deposit and withdraw in approved markets and can never borrow, because only a borrow can be liquidated. Borrowing is an owner opt-in, capped well below the liquidation point.</li>
+<li><strong>Proposed:</strong> a cap on how much each adapter may touch.</li>
+</ul>
+<p><strong>Who sets the minimum</strong></p>
+<ul>
+<li>The vault works out the minimum that must come back. The agent never supplies it, because a hijacked agent would pass zero.</li>
+<li>For a receipt token, the minimum comes from the protocol's own exchange rate, which is fixed by its accounting.</li>
+<li>For a swap, the minimum is a reference price less the owner's slippage setting. The reference must be one that cannot be moved inside a single block: the pool's time-weighted average price, or an independent price feed.</li>
+<li>A price read from the pool during the swap's own transaction is never used, since that is the price an attacker has just pushed.</li>
+<li>An honest agent avoiding ordinary sandwich bots is not the vault's job. A private transaction route handles that. The case covered here is the hijacked agent, where the attacker sends the swap himself.</li>
+</ul>
+<p><strong>Boundary (proposed, not yet finalized)</strong></p>
+<ul>
+<li>The policy code only answers yes or no to a transfer or an unwrap.</li>
+<li>It can never mint tokens, and it can never make the vault release more than is burned.</li>
+<li>A policy bug can therefore wrongly block or allow movements of existing tokens, but it cannot create value or empty the vault.</li>
+</ul>
+<p><strong>What limits the loss if the system itself fails</strong></p>
+<p>This is the answer to "why is your shared vault safer than my own wallet".</p>
+<ul>
+<li><strong>Who it is for:</strong> funds that have to move. Cold storage stays cold. A hot key is a likely loss with no limit and no recourse, and this design assumes that key is compromised.</li>
+<li><strong>The vault:</strong> small and never changed, so there is very little in it to get wrong. The target is a few hundred lines, formally verified.</li>
+<li><strong>The policy:</strong> it can only say yes or no and cannot move funds. A bad policy switches protection off. A thief would still need the owner's key.</li>
+<li><strong>Upgrades:</strong> they wait out a delay, so an owner can leave before one takes effect.</li>
+<li><strong>A deposit cap:</strong> total deposits are capped at launch and the cap is raised as confidence grows. This is the one measure that limits the damage from a vault bug.</li>
+<li><strong>A bug bounty:</strong> sized to the funds at risk.</li>
+<li><strong>What is left, stated plainly:</strong> a bug in the vault itself would affect every holder. That is true of every protocol that pools funds, and it cannot be removed, only shrunk.</li>
+</ul>
+<h2 id="payment-rules">Payment rules</h2>
+<p>A payment is instant and final only when it is inside the budget and goes to a trusted address. Everything else is either held or needs the owner.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Payment</th>
+<th>Who approves</th>
+<th>What the receiver gets</th>
+<th>Final</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Within budget, to a trusted address</td>
+<td>Agent alone</td>
+<td>Settled tokens</td>
+<td>Immediately</td>
+</tr>
+<tr>
+<td>Within budget, to a stranger</td>
+<td>Agent alone</td>
+<td>Held tokens</td>
+<td>When the hold ends without a cancel</td>
+</tr>
+<tr>
+<td>Above budget, to a trusted address</td>
+<td>Agent plus passkey approval</td>
+<td>Settled tokens</td>
+<td>Immediately</td>
+</tr>
+<tr>
+<td>Above budget, to a stranger</td>
+<td>Agent plus passkey approval</td>
+<td>Held tokens</td>
+<td>When the hold ends without a cancel</td>
+</tr>
+<tr>
+<td>Any payment once the budget is used up</td>
+<td>Passkey approval, or wait for the window to reset</td>
+<td>Nothing until approved</td>
+<td>Not applicable</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Budget</strong></p>
+<ul>
+<li>The budget is a total over a time window, for example 50 dollars a day, not a limit per payment. There is one budget for all assets, counted in USDC. Other assets are valued at the pool's time-averaged price, the same one swaps use, over a window of about 30 minutes. No outside feed is used.</li>
+<li>The token enforces it. A thousand small payments stop when the total is reached, with nobody watching.</li>
+<li>A per-payment cap can sit on top of it. A cancel returns the money but not the allowance. The amount stays counted as spent until the window resets, so a thief cannot spend, be cancelled and spend again.</li>
+</ul>
+<p><strong>Hold</strong></p>
+<ul>
+<li>Held tokens cannot be forwarded or unwrapped, so stolen funds stop at the first wallet they reach.</li>
+<li>During the hold the sender's owner can cancel, and the full amount returns, as stablecoins if the receiver swapped it.</li>
+<li>The hold is twelve hours by default, and the owner can change it. A payment keeps the terms it was sent under, so a later rule change or policy upgrade does not alter a hold that is already running. After the hold the payment is final. There is no dispute and no clawback after that point.</li>
+<li>The receiver can read on-chain whether a payment is held or settled, and when the hold ends. A selling agent delivers after settlement, or chooses to accept the risk.</li>
+</ul>
+<p><strong>Settlement</strong></p>
+<ul>
+<li>Settlement is pulled, never pushed. When the hold ends, the balance simply counts as settled in the receiver's protected account.</li>
+<li>Nobody has to trigger it or pay gas for it, and nothing is sent anywhere, so it cannot fail.</li>
+<li>Taking the plain asset out is the receiver's own unwrap, under the receiver's own rules.</li>
+</ul>
+<p><strong>Watchers</strong></p>
+<p>A watcher answers the case where a theft happens while the owner is asleep or travelling.</p>
+<ul>
+<li><strong>What it is:</strong> an address the owner appoints to watch held payments and cancel any that look wrong.</li>
+<li><strong>Its only power is to cancel.</strong> A cancel sends the money back to its owner, so a watcher that goes rogue cannot take anything.</li>
+<li><strong>Anyone can be a watcher:</strong> the platform's monitoring service, a friend, or the owner's own bot. It is optional, and an owner can appoint more than one.</li>
+<li><strong>Who can cancel, in full:</strong> the owner, plus any watcher the owner appointed. The agent key cannot.</li>
+<li><strong>The risk:</strong> a watcher can block honest payments by cancelling them.</li>
+<li><strong>Limits on that:</strong> the owner can re-send a cancelled payment with the passkey, and that payment is exempt from the watcher. Appointing or removing a watcher is a rule change.</li>
+</ul>
+<p><strong>Cancelling many payments at once</strong></p>
+<ul>
+<li>The case: a thief with the agent key sends a thousand held payments of a few cents each. Cancelling them one by one costs more gas than they are worth.</li>
+<li>Cancel everything since a time: one call reverses every held payment the wallet sent after a time the caller chooses, for example the last hour.</li>
+<li>Cancel everything to one address: one call reverses every held payment the wallet sent to that recipient.</li>
+<li>Who can call them: the same as a single cancel, the owner or an appointed watcher. The agent key cannot.</li>
+<li>Still to design: the call must cost about the same for a thousand payments as for one, so it cannot loop over each payment.</li>
+</ul>
+<p><strong>Passkey approvals</strong></p>
+<ul>
+<li>The case: people approve without reading, and a hacked app can show one payment while asking for a signature on another.</li>
+<li>An approval names one exact recipient and one exact amount. A payment that differs in either fails on-chain, and the approval cannot be reused.</li>
+<li>The prompt shows the recipient's name from the trusted list instead of a raw address, so a wrong recipient stands out.</li>
+<li>If the owner is fooled anyway, a payment to a stranger is still held, and the owner or a watcher can cancel it.</li>
+</ul>
+<p><strong>Which assets can be protected</strong></p>
+<ul>
+<li>Only ETH and USDC, fixed at deployment. Nothing else can be wrapped in this build.</li>
+<li>Why: a token that charges a fee on transfer, or changes its balance by itself, breaks the one-to-one backing. A deposit of 100 could arrive as 98 while 100 protected tokens are issued.</li>
+</ul>
+<p><strong>What ordinary wallets see</strong></p>
+<ul>
+<li>An ordinary wallet asks a token for one balance and cannot tell held from settled.</li>
+<li>The balance reported to wallets is the settled, spendable amount only, so a wallet never shows money that would fail to move.</li>
+<li>Held payments, with the time left on each hold, are shown on the project's own page. That is the monitoring view, still a stretch goal.</li>
+</ul>
+<p><strong>Trusted list</strong></p>
+<ul>
+<li>The list belongs to the sender. Only the rule keys can edit it, never the agent.</li>
+</ul>
+<p><strong>After settlement</strong></p>
+<ul>
+<li>Settled tokens fall under the receiver's own rules. The protection travels with the money.</li>
+</ul>
+<p><strong>Approvals and permits</strong></p>
+<ul>
+<li>Protected tokens have no approve function and no permit function. A call to either fails.</li>
+<li>The budget is the only way to let another key spend. It names the agent key, an amount per period and an expiry.</li>
+<li>Only the rule keys can set or change a budget. The spending key cannot grant one, so a single phished signature cannot hand over the balance.</li>
+<li>Balances and transfer events stay standard, so wallets and explorers can still display the token. It is deliberately not a full ERC-20.</li>
+<li>Nothing is lost for DeFi. Outside protocols reach funds only through an adapter, where the vault approves the real asset for the exact amount inside one transaction.</li>
+</ul>
+<p><strong>New sellers and the discretionary budget (opt-in)</strong></p>
+<p>This is the answer to an agent paying a few cents for an API call from a seller it has never met.</p>
+<ul>
+<li><strong>Known sellers first:</strong> most of an agent's spending goes to sellers on the trusted list, and those payments are instant and final.</li>
+<li><strong>A discretionary budget for new sellers:</strong> the owner can opt in to a small budget the agent may spend at once on sellers it has just found. The payment is final, so the seller does not wait.</li>
+<li><strong>The worst case:</strong> the discretionary budget, and no more. It never reaches the main balance, and the owner chose its size.</li>
+<li><strong>Review queue:</strong> every new seller the agent pays is put up for the owner's review. Approving one moves it to the trusted list, through the normal rule change.</li>
+<li><strong>Refill on review:</strong> the discretionary budget does not refill by the clock. It refills when the owner clears the review queue. A hijacker gets it once, and a pile of unfamiliar sellers waiting for review is itself the alarm.</li>
+<li><strong>It is an exception:</strong> this weakens the default, so switching it on needs the owner's approval, a delay and an on-chain notice, like any loosening.</li>
+<li><strong>Proposed build route:</strong> x402 sellers expect plain USDC, which as understood is paid through a signed transfer authorisation that protected tokens do not support. The simplest route is a small float of plain USDC, equal to the discretionary budget, that the agent pays from in the normal way. The vault tops it up only when the owner clears the review queue, so each top-up happens on an owner action. Check the x402 specification before building this.</li>
+</ul>
+<p><strong>Verified merchants are the main road</strong></p>
+<ul>
+<li><strong>The main road:</strong> a verified merchant accepts protected tokens and sits on the owner's trusted list. It is paid instantly and finally, with no hold.</li>
+<li><strong>What the merchant gains:</strong> its takings arrive under its own rules, so they are protected too.</li>
+<li><strong>The side door:</strong> the capped discretionary budget covers every seller who is not verified yet.</li>
+<li><strong>The accepted risk:</strong> the discretionary budget can be drained once by a hijacked agent. The owner chose its size, and it does not refill until the queue is cleared.</li>
+<li><strong>What the review shows:</strong> each entry tells the owner that the agent spent from the discretionary budget, how much, and to whom, and asks whether it was fine.</li>
+<li><strong>Still to solve:</strong> who verifies merchants, and how the first ones are persuaded to accept protected tokens. A list of merchant names, for example ENS names, is one way to hold the verified set.</li>
+</ul>
+<h2 id="swaps-inside-the-vault">Swaps inside the vault</h2>
+<p>Protected tokens can be swapped for other protected tokens without anything being unwrapped. Each one is a 1:1 claim on a real asset held in the vault.</p>
+<ol>
+<li>The agent asks to swap protected ETH for protected USDC.</li>
+<li>The swap adapter takes the real ETH from the vault and trades it on the existing Uniswap pool.</li>
+<li>The real USDC goes straight back into the vault, never to a wallet.</li>
+<li>The protected ETH is burned and protected USDC is issued to the same wallet.</li>
+</ol>
+<p>All four steps happen in one transaction. If any step fails, nothing changes.</p>
+<p><strong>Rules</strong></p>
+<ul>
+<li>The output always goes to the wallet that held the input, as protected tokens under the same rules.</li>
+<li>Only approved pairs can be swapped, through one approved pool for the hackathon.</li>
+<li>A slippage cap applies. The swap fails if the vault would receive less than the minimum.</li>
+<li>Settled tokens can be swapped into any approved pair. Held tokens can be swapped once, in place, only into a stablecoin from a list fixed by the protocol, and the result stays held.</li>
+<li>A swap is not an exit. Sending the output to anyone still meets the budget, the hold and the passkey.</li>
+</ul>
+<p><strong>Why it matters</strong></p>
+<ul>
+<li>Reversible-token designs cannot be used with pools, because a pool assumes every transfer is instant and final. Here the pool only ever sees ordinary assets.</li>
+<li>Swaps use Uniswap's existing liquidity, so no new pools need funding.</li>
+<li>An owner can move from a volatile asset to a stablecoin at once, without waiting on any hold.</li>
+</ul>
+<h2 id="rule-changes-key-replacement-and-unwrapping">Rule changes, key replacement and unwrapping</h2>
+<p>These three actions are where a thief would go next, so each needs more than the agent key.</p>
+<p><strong>Rule changes</strong></p>
+<ul>
+<li>Changing the budget, the trusted list or the hold length needs all three rule keys.</li>
+<li>A change that loosens protection waits out a delay and is announced on-chain, so the owner is notified. A change that tightens it applies at once.</li>
+</ul>
+<p><strong>Key replacement (stretch)</strong></p>
+<ul>
+<li>The owner's passkey starts the replacement of a lost rule key.</li>
+<li>The replacement stays pending for a delay. Seven days is the suggested length.</li>
+<li>Either surviving rule key can veto it during that time.</li>
+<li>A thief with the passkey is cancelled, and an honest owner only waits.</li>
+</ul>
+<p><strong>Unwrapping</strong></p>
+<ul>
+<li>Unwrapping is the only exit to the real asset, so it is the most guarded action.</li>
+<li>Only settled tokens can be unwrapped.</li>
+<li>It needs the owner's passkey approval. The agent key alone can never unwrap. An unwrap also waits out one fixed delay. The pending unwrap is announced on-chain, and a rule key or a watcher can cancel it, which leaves the tokens settled where they were. This closes the case of a stolen passkey taking every settled token at once. An honest owner who needs out of a falling asset can still swap to a stablecoin inside the vault at once, so the delay costs them only time. For the build there is no setting: the delay is the same for everyone, with twelve hours suggested and not yet confirmed. Later: each owner sets their own delay, and shortening it counts as loosening, so it needs the rule keys and a wait.</li>
+</ul>
+<h2 id="rules-that-must-always-hold">Rules that must always hold</h2>
+<p>Each of these nineteen rules should become a test before the code it covers is written. Rules 1 and 15 are the two to protect at all costs: together they mean no adapter and no key can take value out of the vault.</p>
+<ol>
+<li>The protected supply of each asset always equals the amount of that asset held in the vault, including straight after a swap.</li>
+<li>Spending signed by the agent key alone never exceeds the budget in any window.</li>
+<li>No payment above the budget completes without a valid passkey approval.</li>
+<li>A passkey approval names one exact recipient and amount, works once, and cannot be replayed or altered.</li>
+<li>Held tokens can never be transferred or unwrapped. They can be swapped once, only into a listed stablecoin, and the result stays held with the same cancel right and end time.</li>
+<li>A cancel during the hold returns the full held amount to the sender, in the asset it is then held in. A cancel after the hold always fails.</li>
+<li>The agent key can never change the budget, the trusted list, the hold length or any key.</li>
+<li>No unwrap happens without the owner's approval, and never of held tokens.</li>
+<li>The policy code can never mint tokens or release the asset. Only the vault mints and burns, and only on a wrap, an unwrap or an adapter round trip.</li>
+<li>A key replacement never completes before its delay has passed, or after a veto.</li>
+<li>The output of a swap is always issued to the wallet that held the input, never to another address.</li>
+<li>A swap fails if the pair or pool is not approved, or if the vault would receive less than the minimum.</li>
+<li>No adapter holds funds after a transaction ends.</li>
+<li>No approve or permit call ever succeeds. The only spending right a key other than the owner's can hold is a budget set by the rule keys.</li>
+<li>Round trip: whatever any adapter takes out of the vault, at least the set minimum value returns in the same transaction, credited to the same owner, or the transaction reverts. The vault enforces this, not the adapter.</li>
+<li>An agent key can never open a position that can be liquidated. Borrowing exists only where the owner has opted in, within the cap the owner set.</li>
+<li>The minimum in rule 15 is always computed by the vault, from a price that cannot be moved within one block. No value supplied by the agent can lower it.</li>
+<li>Instant, final payments to sellers outside the trusted list never exceed the discretionary budget, which is zero unless the owner opted in and refills only when the owner clears the review queue.</li>
+<li>A watcher can do exactly one thing: cancel a held payment, which returns the money to its sender. No call by a watcher ever moves funds anywhere else, changes a rule or touches a settled balance.</li>
+</ol>
+<h2 id="demo-flow">Demo flow</h2>
+<p>The demo shows each kind of honest payment and one honest swap, then four attacks that fail, one of them stopped by the watcher while the owner is away.</p>
+<ol>
+<li>The owner wraps funds, sets a daily budget, adds Agent B to the trusted list, appoints a watcher and opts in to a small discretionary budget.</li>
+<li>Agent A pays Agent B within the budget. It settles instantly and is final.</li>
+<li>Agent A pays an unknown seller within the budget. The seller sees held tokens, and they settle when the shortened demo hold ends.</li>
+<li>Agent A swaps protected ETH for protected USDC through the approved pool. The USDC arrives in the same wallet, still protected.</li>
+<li>Agent A pays a new API seller from the discretionary budget. The payment is instant, and an entry appears in the owner's review queue with the amount and the seller.</li>
+<li>Agent A is hijacked and tries to send everything to the attacker. The payment is above the budget and fails without the passkey.</li>
+<li>The attacker switches to many small payments while the owner is asleep. The budget runs out and the rest fail. What got through is held in the attacker's wallet, the watcher cancels it without the owner, and the funds return.</li>
+<li>The attacker tries to add itself to the trusted list, then to unwrap. Both fail.</li>
+<li>The attacker tries to swap the agent's protected ETH into a junk token it controls. The pair is not approved and the swap fails.</li>
+</ol>
+<p>Closing line for the video: the same contracts protect exchanges and personal wallets. For the setup question: the friction sits only where a thief would go. Day to day the agent pays alone, and the heavy part is a one-time setup plus rare actions such as unwrapping.</p>
+<p>Evidence to cite in the video: <a href="https://arxiv.org/abs/2503.16248v3">Real AI Agents with Fake Memories</a>, a Princeton paper. It shows that injected prompts or corrupted memory make Web3 agents send funds to attackers, and that prompt-level defences are not enough. That is the case for enforcing limits on-chain instead of trusting the agent.</p>
+<p><strong>The Binance hack (motivation for the demo)</strong></p>
+<ul>
+<li>What happened: on 29 October 2026 about 6.3 billion dollars left Binance's hot wallets, mostly on Ethereum and Bitcoin. It is the largest crypto theft on record. This is Binance, not Bybit, whose 1.5 billion dollar hack was in February 2025.</li>
+<li>How they got in, by Binance's own first report: a fake job interview, in which an engineer was told to download a coding assignment that carried malware onto his work computer. The malware was new and security tools missed it. The attackers then used a compromised internal AI tool to reach the wallet systems.</li>
+<li>What was saved: about 2.85 billion dollars was frozen, and Binance covered the rest from its own reserves.</li>
+<li>Why it matters here: an AI tool with access to wallets was the path to the money, and only the freezable part came back. The demo's claim is that limits on the asset hold even when the tool and the keys are compromised.</li>
+<li>Sources: <a href="https://www.cnbc.com/2026/11/03/binance-co-ceo-teng-says-hackers-used-fake-job-interviews-to-steal-6point3-billion-in-crypto.html">CNBC, 3 November 2026</a> and <a href="https://cryptobriefing.com/binance-attacker-compromised-computer-ai-tool/">Crypto Briefing</a>. Read Binance's report before quoting details on a slide.</li>
+</ul>
+<p>How the demo is built: the scenarios are staged and the transactions are real. A scripted agent and a bare interface drive real transactions against the deployed contracts, with the transaction hash shown beside each step. The watcher is a small event listener with one rule, cancel any held payment to an unlisted address. A shortened hold is stated on screen, and anything mocked is named.</p>
+<p><strong>The open key challenge</strong></p>
+<ul>
+<li>The project is named Boomerang. The line that goes with it: even with a stolen key, the money comes back.</li>
+<li>The idea: publish the agent's private key in the README and on the demo page, on testnet, with the invitation "here is the agent's key, try to drain the wallet".</li>
+<li>Why it sets the project apart: for the other agent-wallet entries a leaked key is the end. Here it is the claim being tested, and a judge can test it themselves.</li>
+<li>What an attacker with the key can do: spend up to the budget, see payments to strangers held and then cancelled, and have an unwrap refused.</li>
+<li>The page shows a live count: attempts made, and funds lost.</li>
+</ul>
+<p>What has to be true for the count to stay at zero:</p>
+<ul>
+<li>Gas: the agent's account must not hold plain ETH that the key can send away. Use a relayer or an automatic top-up.</li>
+<li>The watcher stays running, with its own gas, or held payments settle.</li>
+<li>The discretionary budget is off for this wallet, since it pays out instantly and finally.</li>
+<li>Batch cancel works, because strangers will send many small payments.</li>
+<li>Swaps are the open risk. A key holder can swap back and forth and lose value to fees and price movement on every round, inside the slippage limit. Either the challenge wallet has no swap right, or the swap cap listed under open decisions is settled first.</li>
+<li>The budget can still be used up by attackers, which stops the honest agent until the window resets. That is a nuisance, not a loss, and the page should say so.</li>
+</ul>
+<h2 id="open-decisions-and-risks">Open decisions and risks</h2>
+<p>Fourteen points are still undecided. The first seven change the contract design, so they should be settled before coding starts.</p>
+<ul>
+<li>[ ] <strong>Where the agent's money sits.</strong> Either the agent holds its own allowance of protected tokens, or it has a spending right over the owner's balance.</li>
+<li>[ ] <strong>Who can cancel a held payment.</strong> Decided: the owner, plus any watcher the owner appoints. Still open: whether the owner cancels with the passkey alone or also with a rule key.</li>
+<li>[ ] <strong>Passkey checks on-chain.</strong> Passkeys sign with a different curve from wallet keys. Confirm the target chain can verify it cheaply. The fallback for the demo is an ordinary second key standing in for the passkey.</li>
+<li>[ ] <strong>Hold length and budget defaults.</strong> Decided: the hold is twelve hours by default, shortened on screen for the demo. The budget amount and window are not set.</li>
+<li>[ ] <strong>One budget or one per asset.</strong> Decided: one budget counted in USDC, priced from the pool's time-averaged price over about 30 minutes. A quiet testnet pool gives a thin average, so say so in the demo.</li>
+<li>[ ] <strong>Limits on swapping.</strong> A hijacked agent can swap back and forth and lose value to fees and bad prices, even inside the slippage cap. Decide whether swaps count against the budget or get their own daily cap.</li>
+<li>[ ] <strong>Who approves the adapter, pairs and pools.</strong> The adapter is a path into the vault. For the hackathon it can be fixed at deployment.</li>
+<li>[ ] <strong>A lost passkey.</strong> How it is replaced, most likely with the three rule keys.</li>
+<li>[ ] <strong>Sellers waiting on the hold.</strong> A seller's first payment from a new buyer is always held, because only the buyer's owner can add the seller to the trusted list. Decide whether that is acceptable for agent services.</li>
+<li>[ ] <strong>Upgrade signers.</strong> Who they are, how many must sign, and how long the upgrade delay is.</li>
+<li>[ ] <strong>Identity check at the exit.</strong> Wanted later as a middle ground, and left out of this build. If added, use an outside verification provider so no documents are held, and close the abuse case where a fake dispute freezes a rival's funds.</li>
+<li>[ ] <strong>Target chain.</strong> Hedera's EVM was the plan for the largest prize, but the swap needs a chain where Uniswap is deployed. Confirm whether one deployment can serve both prizes, or deploy to two chains.</li>
+<li>[ ] <strong>Uniswap prize requirements.</strong> The Agentic Markets page lists 5,000 dollars with details still to come. Recent events asked for a public repo, a FEEDBACK.md file and a feedback form, and one required the Uniswap API with an API key.</li>
+</ul>
+<p><strong>One vault per asset</strong></p>
+<p>This replaces the single shared vault described under Components. The earlier sections and the diagrams still describe one vault and need updating.</p>
+<ul>
+<li>Each token gets its own vault: one for ETH, one for USDC, and one for any token added later. A vault holds only its asset and tracks only that asset's protected balances.</li>
+<li>Inside a vault nothing changes. A payment is still a ledger entry, so hold and cancel work as designed.</li>
+<li>Vaults come from a factory with fixed code, one per token. Nobody can supply their own vault logic, and there is exactly one vault for each token, at an address anyone can look up.</li>
+<li>Why: isolation instead of a gatekeeper. Anyone can wrap any token, and a bad or frozen token can only hurt the people who chose to hold it. It also limits an issuer freeze to that asset's vault.</li>
+<li>For the hackathon: two vaults, ETH and USDC, fixed at deployment.</li>
+</ul>
+<p>What changes because of it:</p>
+<ul>
+<li>A swap now leaves one vault and lands in another. The round-trip rule becomes: what leaves the first vault must arrive in the second, in the same transaction, credited to the same owner, or everything reverts. Rule 1 holds per vault.</li>
+<li>Something small has to coordinate the two vaults during a swap. It is not designed.</li>
+<li>A held payment swapped to a stablecoin must carry its hold, its cancel right and its end time into the other vault.</li>
+</ul>
+<p><strong>Potential attack vector: a hostile token</strong></p>
+<ul>
+<li>The attack: someone creates a token they control, gets a vault for it from the factory, and gets a victim's agent to swap good assets into it. The victim's ETH or USDC goes into a pool the attacker controls, and a worthless token comes back.</li>
+<li>What a hostile token's own code can do: call back into a vault in the middle of a transaction, lie about balances, take a fee on the way in, refuse transfers so that an unwrap or a cancel fails, freeze the vault's address, or burn all the gas.</li>
+<li>Who it can hurt: with one vault per asset, the holders of that token, in that token's vault.</li>
+<li>What stands in the way of the swap: the agent key can only swap into assets on the owner's own list, and adding to that list is a loosening, so it needs all three rule keys, a delay and an on-chain notice.</li>
+<li>What each vault must do: update its books before any outside call, lock against a second call while one is in progress, and measure what actually arrived instead of trusting what the token reports. In a swap, the good asset's side finishes its books before the unknown token's code runs.</li>
+<li>Test: the fuzzer includes a hostile token that tries each of these on every transfer.</li>
+<li>Not possible in the hackathon build, which holds only ETH and USDC. The answer for a judge: today no hostile token can get in, and opening it up means one isolated vault per asset.</li>
+</ul>
+<p><strong>Future work: payment channels</strong></p>
+<p>Not part of the hackathon build.</p>
+<ul>
+<li>The idea: an agent opens a channel with a merchant or another agent once, capped by its budget. It then pays per call with signed vouchers off-chain, and the receiver settles once on-chain.</li>
+<li>What it solves: the x402 question of many tiny payments, each costing gas. It may replace the plain-USDC float, which was only a proposed route.</li>
+<li>Agent to agent: both sides hold protected tokens, so a channel opens and settles as ledger entries inside the asset's vault.</li>
+<li>The worst case: one channel's deposit. A settlement to a receiver who is not on the trusted list still lands held.</li>
+<li>The rule that keeps it safe: a voucher is a signed authorisation from the agent key, which is the kind of thing the design removed along with approve and permit. So each voucher is tied to one channel, one counterparty and a cap, and is worth nothing anywhere else.</li>
+<li>Still to work out: how a channel's deposit counts against the budget, whether the owner or a watcher can close a channel early, and what a cancel returns once vouchers have been signed.</li>
+</ul>
+<p><strong>Sponsor prizes and stretch goals</strong></p>
+<p>The plan is finalist first. Submissions close on Sunday 6 December at 12:00 pm EST, which is 10 PM in Lahore.</p>
+<ul>
+<li><strong>Update</strong>, after the sponsor prize pages were published. The three partner prizes to select on the form are Uniswap, ENS and Hedera, which is the maximum allowed.</li>
+<li><strong>Main chain: Sepolia (proposed).</strong> ENS requires names on Sepolia or mainnet, and Uniswap runs there too, so one chain covers both.</li>
+<li><strong>Uniswap, Build with Uniswap, 3,000 dollars, three ranked places.</strong> Any part of the stack counts, including the v2, v3 or v4 AMM, so the swap adapter qualifies with no design change and no v4 hook. Required: a public repo, a FEEDBACK.md file, the Uniswap Developer Feedback Form completed with a link to that file, and a README that points to the contracts and lines of code that use Uniswap.</li>
+<li><strong>ENS, Best Integration of AI Agents with ENSv2, 5,000 dollars, four ranked places.</strong> Required: ENS must visibly improve the agent's identity or discoverability and not be cosmetic, names registered on Sepolia or mainnet that resolve, a working demo with no hard-coded values, and a link to a live demo, since a video alone does not qualify.</li>
+<li><strong>The ENS plan, in order of effort:</strong> the trusted list by name, resolved live. Then the owner's name lists the agent's and watcher's accounts with signed consent, under ENSIP-28, so anyone can check who an agent answers to. Then the agent reads a seller's payment-preference record, under ENSIP-31, to see whether the seller takes protected tokens. Both ENSIPs are drafts.</li>
+<li><strong>Hedera, Smartest DeFi Agent, 7,000 dollars, three ranked places.</strong> This replaces the x402 track as the Hedera stretch goal. Required: an AI agent that decides on and executes at least one DeFi action on Hedera, a README covering how the agent decides, and a demo video showing the decision and the action. Extra points go to guardrails such as spending limits and human approval, reacting to on-chain events, a decision audit trail, and multiple agents. It is judged on how smart and useful the agent is, so guardrails alone will not place. Confirmed on 3 December in the event Discord: asked whether an agent cancelling a suspicious payment in a protocol on Hedera counts as the DeFi action, jaycool answered "Yes, definitely". Safi decided the same day to go for the Hedera prize, with the guardian agent as the entry.</li>
+<li><strong>The Hedera plan:</strong> a second deployment on Hedera, the swap adapter pointed at SaucerSwap, and one real decision-making agent. The cutoff stands: start only if everything else is built and the safe recording is done by Saturday night.</li>
+<li><strong>The watcher: a fixed rule as the floor, with a guardian agent on top (under consideration).</strong> The rule still cancels any held payment to an unlisted address. The agent can cancel or flag more than the rule does and never less, so a fooled agent cannot lose money. It reads numbers and addresses only, never free text an attacker can write. This replaces the statistical scorer as the stretch goal.</li>
+</ul>
+<p><strong>Scores on the event's rubric, and what would raise them</strong></p>
+<p>One imagined judge, using the five criteria on the Agentic Markets page, and assuming the demo runs as planned.</p>
+<ul>
+<li><strong>Technicality, 8.</strong> A custom ledger, key registry and policy, a vault-enforced round trip, and nineteen rules under a fuzzer. Towards a 9: symbolic execution of the vault's core accounting, described as symbolically checked and not as formally verified, or a second adapter.</li>
+<li><strong>Originality, 7 to 8.</strong> The hold and cancel already exist in Circle's Recoverable Wrapper Tokens paper and in UnSend, and spending limits are crowded. It is an 8 if the first sentence is the stolen spending key and the prior work is named. Towards a 9: the open key challenge running live, the hijacked swap refused by the vault, a held payment swapped to a stablecoin while staying cancellable, and the watcher shown as a guardian who can only give money back.</li>
+<li><strong>Practicality, 8.</strong> Pitched trading first: no seller waits, nobody has to accept a new token, and a stolen key can trade but never withdraw. Towards a 9, two things. First, a swap cap, so a stolen key cannot churn trades and bleed fees. Its size is not decided. Second, nothing mocked: every demo step is a real transaction on a live deployment that judges can open and try.</li>
+<li><strong>Usability, 7 to 8.</strong> Not scoreable until the interface exists. A 7 is one clear page: the balance, held payments with their countdowns, and a cancel button. An 8 adds a settings page in plain words, such as "my agent can spend 50 dollars a day", with names shown instead of addresses. What caps it is setup, since a passkey, three rule keys and a watcher is a lot to ask. Towards a 9: a guided setup on one screen.</li>
+<li><strong>Wow factor, 8 to 9.</strong> A published key, and money visibly coming back.</li>
+</ul>
+<p>Overall a solid 8.</p>
+<p><strong>Custodian question (parked).</strong> No platform key can move user funds, and a watcher can only cancel, which sends money back to its owner. Safi's view is that the exposure comes from the contracts being upgradable: the policy answers yes or no to an unwrap, so a bad upgrade could refuse everyone, which is a power to freeze. One idea, not adopted: an exit the policy can never block, so an owner with the passkey can always unwrap settled funds, perhaps after a delay. Whether any of this makes the platform a custodian is a question for a lawyer.</p>
+<h2 id="under-consideration">Under consideration</h2>
+<p>Two audit points are open, and of the 50 objections raised earlier, 27 are answered by the current design, 18 are partly answered, 2 are open, 1 is accepted as a known limit and 2 are outside the hackathon scope.</p>
+<p><strong>Where an auditor would look first</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Point</th>
+<th>Risk</th>
+<th>Current position</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Swap adapter</td>
+<td>It is the only code that moves real assets out of the vault, so a bug there affects every holder</td>
+<td>The vault checks the minimum received, the adapter holds nothing after a transaction, and one pair and pool are fixed for the hackathon</td>
+<td>Open</td>
+</tr>
+<tr>
+<td>Policy upgrade keys</td>
+<td>Compromised signers could push policy code that approves every transfer</td>
+<td>Several signers with separate keys, plus a proposed delay on upgrades. Signers and delay are not chosen</td>
+<td>Open</td>
+</tr>
+<tr>
+<td>Price reference</td>
+<td>A dollar budget and a slippage cap both trust a price, and prices can be manipulated</td>
+<td>Decided: the pool's time-averaged price over about 30 minutes, with no outside feed. The vault uses it for the swap minimum, less the owner's slippage setting, and for valuing the budget in USDC. A thinly traded pool is easier to move, which is a known limit on testnet</td>
+<td>Answered</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Thresholds</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Objection</th>
+<th>Status</th>
+<th>Answer or current position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>A thief sends many transfers just under the threshold</td>
+<td>Answered</td>
+<td>The budget is a total over a time window, not a limit per payment</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Limits in token units ignore price swings, and limits in dollars need an oracle</td>
+<td>Answered</td>
+<td>One budget in USDC, valued at the pool's time-averaged price</td>
+</tr>
+<tr>
+<td>3</td>
+<td>A thief with the key raises the threshold</td>
+<td>Answered</td>
+<td>Rule changes need all three rule keys. The agent key can change nothing</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Limits are bypassed by splitting funds across fresh addresses</td>
+<td>Answered</td>
+<td>The budget counts total outflow whoever receives it, and strangers receive held tokens</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Too low and every payment is slow, too high and it protects nothing</td>
+<td>Partly</td>
+<td>The owner sets it and the passkey covers anything above. Defaults are not set</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Monitoring</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Objection</th>
+<th>Status</th>
+<th>Answer or current position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6</td>
+<td>It only helps if the owner is watching</td>
+<td>Partly</td>
+<td>The budget needs nobody watching, and an appointed watcher can cancel while the owner is away</td>
+</tr>
+<tr>
+<td>7</td>
+<td>The alert channel may be compromised with the wallet</td>
+<td>Partly</td>
+<td>Limits do not depend on alerts. Noticing in time to cancel does</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Too many alerts and people ignore them</td>
+<td>Out of scope</td>
+<td>The monitoring view is a stretch goal</td>
+</tr>
+<tr>
+<td>9</td>
+<td>A monitoring server is a central point of failure</td>
+<td>Answered</td>
+<td>Nothing relies on one. All rules are enforced on-chain</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Showing all transfers exposes users' activity</td>
+<td>Accepted</td>
+<td>Budgets and trusted lists are readable on-chain. Admitted as a known limit, and privacy is later work</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Unwrapping</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Objection</th>
+<th>Status</th>
+<th>Answer or current position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>11</td>
+<td>A thief unwraps to the plain asset and leaves</td>
+<td>Answered</td>
+<td>Unwrapping needs the owner's passkey and works only on settled tokens</td>
+</tr>
+<tr>
+<td>12</td>
+<td>A guarded unwrap traps the owner in a market crash</td>
+<td>Answered</td>
+<td>The owner can swap to a stablecoin inside the vault at once, including tokens still in a hold</td>
+</tr>
+<tr>
+<td>13</td>
+<td>The vault holds all the real assets, making it one huge target</td>
+<td>Partly</td>
+<td>The vault is minimal, fixed and meant to be formally verified, and a deposit cap at launch limits the damage. The concentration itself remains</td>
+</tr>
+<tr>
+<td>14</td>
+<td>A bug in the vault loses everyone's funds at once</td>
+<td>Partly</td>
+<td>Same as 13. The swap adapter adds new surface</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Cancelling and disputes</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Objection</th>
+<th>Status</th>
+<th>Answer or current position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>15</td>
+<td>Who decides a dispute, and why trust them</td>
+<td>Answered</td>
+<td>Nobody. The sender's owner can cancel during the hold, and the payment is final afterwards</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Pay for something, then claim theft to get the money back</td>
+<td>Answered</td>
+<td>The receiver sees held or settled on-chain and delivers after settlement</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Disputes used to freeze a rival's funds</td>
+<td>Answered</td>
+<td>Only the sender can cancel, and only their own payment during its hold</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Bribed or colluding arbitrators</td>
+<td>Answered</td>
+<td>There are none</td>
+</tr>
+<tr>
+<td>19</td>
+<td>What evidence proves a theft</td>
+<td>Answered</td>
+<td>None is needed</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Stolen tokens pass through several wallets, so which innocent holder loses</td>
+<td>Answered</td>
+<td>Held tokens cannot move, so they stop at the first wallet</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Tokens swapped inside a pool can no longer be traced</td>
+<td>Answered</td>
+<td>Held tokens can only become a listed stablecoin that stays held, and swap output returns to the same wallet</td>
+</tr>
+<tr>
+<td>22</td>
+<td>How long is the window</td>
+<td>Answered</td>
+<td>Twelve hours by default, and the owner can change it</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Who pays arbitration costs</td>
+<td>Answered</td>
+<td>There is no arbitration</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Trust in the platform</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Objection</th>
+<th>Status</th>
+<th>Answer or current position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24</td>
+<td>An admin key can move everyone's money</td>
+<td>Partly</td>
+<td>No platform key can move user funds. Upgrade signers could still approve bad policy code</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Upgradable contracts mean the rules can change later</td>
+<td>Partly</td>
+<td>The vault never upgrades. Policy upgrades need several signers and a proposed delay</td>
+</tr>
+<tr>
+<td>26</td>
+<td>If the company disappears, funds are stuck</td>
+<td>Partly</td>
+<td>Unwrapping needs only the owner's passkey and no platform server. To be confirmed in the build</td>
+</tr>
+<tr>
+<td>27</td>
+<td>A government can order funds seized or frozen</td>
+<td>Partly</td>
+<td>No key exists over user funds. Upgrade signers could be compelled</td>
+</tr>
+<tr>
+<td>28</td>
+<td>The platform may count as a custodian or money transmitter</td>
+<td>Open</td>
+<td>Parked. No platform key moves funds, but upgradable contracts could be read as control. Needs legal advice. See the custodian note above</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Adoption</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Objection</th>
+<th>Status</th>
+<th>Answer or current position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>29</td>
+<td>No exchange, lender or merchant accepts a reversible token</td>
+<td>Partly</td>
+<td>Swaps run inside the vault, so the pool only sees ordinary assets. Lending and liquidity need their own adapters later</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Every asset splits into two versions, dividing liquidity</td>
+<td>Answered</td>
+<td>There are no pools of protected tokens. Swaps use existing liquidity</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Pending balances break protocols that assume instant transfers</td>
+<td>Answered</td>
+<td>Protocols never hold protected tokens</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Wallets and explorers will not display held balances</td>
+<td>Answered</td>
+<td>Wallets are told the spendable balance only. Held payments show on the project's own page, which is a stretch goal</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Exchanges already have internal controls</td>
+<td>Out of scope</td>
+<td>The hackathon covers agents only</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Most people will not wrap until after they have been robbed</td>
+<td>Answered</td>
+<td>Agents are the answer. An owner sets the protection up before handing money to an agent, not after a theft</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Higher gas costs on every transfer</td>
+<td>Open</td>
+<td>Not measured. Measure it during the build and quote the real number</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Keys and approvals</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Objection</th>
+<th>Status</th>
+<th>Answer or current position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>36</td>
+<td>Three keys on one device give no real protection</td>
+<td>Partly</td>
+<td>Hardware wallets are recommended. The contract cannot enforce it</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Lost keys lock the owner out</td>
+<td>Partly</td>
+<td>The passkey starts a replacement, on a delay, with a veto. This is a stretch goal</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Guardians can collude or be tricked</td>
+<td>Answered</td>
+<td>There are no outside guardians. All keys are the owner's own</td>
+</tr>
+<tr>
+<td>39</td>
+<td>People approve whatever they are shown without checking</td>
+<td>Answered</td>
+<td>An approval names one exact recipient and amount, and the prompt shows the trusted-list name instead of an address</td>
+</tr>
+<tr>
+<td>40</td>
+<td>A hacked interface shows one transfer and signs another</td>
+<td>Partly</td>
+<td>A payment to a stranger is still held and can be cancelled, even when the passkey approved it</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Attacks outside key theft</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Objection</th>
+<th>Status</th>
+<th>Answer or current position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>41</td>
+<td>The owner is tricked into approving the theft</td>
+<td>Partly</td>
+<td>Same as 40. A proposed delay on loosening rules covers tricked rule changes</td>
+</tr>
+<tr>
+<td>42</td>
+<td>A malicious token approval drains funds without a transfer by the owner</td>
+<td>Answered</td>
+<td>Protected tokens have no approve or permit function. The budget is the only delegation, and only the rule keys can set it</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Physical coercion of the owner</td>
+<td>Partly</td>
+<td>Holds and delays buy time. Not solved</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Attackers front-run a cancel</td>
+<td>Answered</td>
+<td>Held tokens cannot move, so there is nothing to race for</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Network congestion stops a cancel landing in time</td>
+<td>Partly</td>
+<td>A hold of hours leaves room. Severe congestion is still a risk</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Agents</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Objection</th>
+<th>Status</th>
+<th>Answer or current position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>46</td>
+<td>Agents need fast, frequent payments, and delays break them</td>
+<td>Partly</td>
+<td>Within the budget and to a trusted address, payment is instant and final. New sellers wait out the hold</td>
+</tr>
+<tr>
+<td>47</td>
+<td>An agent cannot collect three signatures</td>
+<td>Answered</td>
+<td>The agent key alone pays within the budget. The passkey covers the rest</td>
+</tr>
+<tr>
+<td>48</td>
+<td>A hijacked agent stays under the limit forever, draining slowly</td>
+<td>Partly</td>
+<td>The loss is capped at one budget per window, and payments to strangers can be cancelled. It repeats until the owner notices</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Judges</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Objection</th>
+<th>Status</th>
+<th>Answer or current position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>49</td>
+<td>How is this different from ERC-20R or a Safe with a timelock</td>
+<td>Answered</td>
+<td>Against ERC-20R: no judges, a hold that stops at one hop, and swaps inside the vault. Against a Safe with modules: money that has left can still come back, the top keys cannot drain everything in one transaction, and the vault itself bounds what any call can cost</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Why a token rather than a wallet feature</td>
+<td>Answered</td>
+<td>It protects both ends of a payment, and the protection passes to whoever is paid</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Edge cases for held payments</strong></p>
+<p>Sixteen cases were raised. Eleven are answered, four are partly answered and one, the spam case, is accepted as a nuisance. None are open.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Edge case</th>
+<th>Status</th>
+<th>Answer or current position</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Someone has to trigger settlement when the hold ends, and pay the gas</td>
+<td>Answered</td>
+<td>Settlement is pulled. The balance counts as settled once the time passes</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The receiver's address cannot take the plain asset, so a pay-out fails and funds are stuck</td>
+<td>Answered</td>
+<td>Nothing is pushed. The receiver unwraps when they choose</td>
+</tr>
+<tr>
+<td>3</td>
+<td>A cancel sent in the final minute races the end of the hold, and a thief clogs the network to win</td>
+<td>Partly</td>
+<td>Nothing is built for it. A watcher cancels within seconds of a bad payment, and twelve hours leaves room. Stated as a known risk under severe congestion</td>
+</tr>
+<tr>
+<td>4</td>
+<td>The owner is unreachable for longer than the hold, so the theft settles</td>
+<td>Partly</td>
+<td>An appointed watcher can cancel while the owner is away. Without one, the theft still settles</td>
+</tr>
+<tr>
+<td>5</td>
+<td>A thousand tiny held payments cost more gas to cancel than they are worth</td>
+<td>Answered</td>
+<td>One call cancels everything held since a given time, and another cancels everything to one recipient</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Who can cancel. The agent key could cancel honest payments, and the passkey needs a human awake</td>
+<td>Answered</td>
+<td>The owner, plus any watcher the owner appoints, with cancel-only power. The agent key cannot cancel</td>
+</tr>
+<tr>
+<td>7</td>
+<td>A cancelled payment restores the budget, so a thief loops forever</td>
+<td>Answered</td>
+<td>A cancel returns the money, and the allowance stays spent until the window resets</td>
+</tr>
+<tr>
+<td>8</td>
+<td>A large payment is split into small ones to use an instant path</td>
+<td>Answered</td>
+<td>There is no instant path to strangers in the core. Every payment to a stranger is held, whatever its size</td>
+</tr>
+<tr>
+<td>9</td>
+<td>The budget runs out mid-task</td>
+<td>Answered</td>
+<td>Further payments fail until the window resets or the passkey approves</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Limits in dollars need a price, and limits in tokens drift with the market</td>
+<td>Answered</td>
+<td>One budget in USDC, valued at the pool's time-averaged price</td>
+</tr>
+<tr>
+<td>11</td>
+<td>A seller delivers before settlement and is then cancelled on</td>
+<td>Partly</td>
+<td>Held or settled is readable on-chain, so delivering early is the seller's choice</td>
+</tr>
+<tr>
+<td>12</td>
+<td>The receiver has a protected account too. Does the money settle as plain or protected</td>
+<td>Answered</td>
+<td>Always into the protected balance</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Unwanted held payments are sent to someone as spam, then cancelled</td>
+<td>Accepted</td>
+<td>No funds are at risk. Left as a known nuisance, and nothing is built for it</td>
+</tr>
+<tr>
+<td>14</td>
+<td>A merchant's refund arrives from a stranger address, so it lands held</td>
+<td>Partly</td>
+<td>It only delays when the owner can re-spend it</td>
+</tr>
+<tr>
+<td>15</td>
+<td>A rule change or policy upgrade lands in the middle of a hold</td>
+<td>Answered</td>
+<td>A payment keeps the terms it was sent under</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Tokens that charge a fee on transfer, or change balance on their own, break the 1:1 accounting</td>
+<td>Answered</td>
+<td>Only ETH and USDC can be wrapped, fixed at deployment</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Pinned: governance and disputes, to revisit</strong></p>
+<p>Notes taken while reading the Stanford ERC-20R paper. Nothing here is decided.</p>
+<ul>
+<li>The paper's premise: a victim requests a freeze, and a governance contract run by judges freezes the assets and later rules on reversal.</li>
+<li>First reaction: not keen on a governance contract. The person holding the tokens should keep control of them.</li>
+<li>Second thought: governance may be acceptable if it only acts inside a dispute window.</li>
+<li>Aim: whatever mechanism is chosen has to feel seamless, the way the in-vault swap does.</li>
+<li>A difference to carry into the pitch: here the owner decides which assets and contracts a swap may touch, so tokens never meet an unknown contract. The paper has no control of that kind.</li>
+<li>This reopens the current rule that there are no disputes after the hold. Revisit after finishing the paper.</li>
+</ul>
+<p><strong>Pinned: swapping held tokens into stablecoins</strong></p>
+<p>Adopted. Held tokens still cannot leave the wallet, but the receiver may swap them in place into a stablecoin.</p>
+<ul>
+<li><strong>The rule:</strong> held tokens can be swapped only into a short list of stablecoins. The protocol fixes that list. Neither the sender nor the receiver can change it.</li>
+<li><strong>The hold carries over:</strong> the stablecoins stay held in the same wallet, with the sender's cancel right attached and the same end time.</li>
+<li><strong>One swap only:</strong> a single swap per held payment, with a slippage cap, so value cannot be bled by trading back and forth.</li>
+<li><strong>What a cancel returns:</strong> the stablecoins, not the original asset. The victim gets the dollar value back and may miss a later price rise. That is accepted as better than losing everything.</li>
+<li><strong>Why a fixed list:</strong> a sender cannot attach hostile rules to a payment, and a receiver who expects a cancel cannot dump the funds into a crashing or worthless token.</li>
+<li><strong>Why allow it at all:</strong> a receiver holding a falling asset is not trapped for the length of the hold.</li>
+<li><strong>The stolen-money chain it avoids:</strong> in the Stanford design, tokens stay spendable during the dispute window, so an attacker can pay honest sellers with stolen funds and have the clawback land on them. Here held tokens never reach a third party.</li>
+</ul>
+<p>The swap rules, the hold rules, rules 5 and 6 in the rules that must always hold, and objections 12 and 21 now reflect this.</p>
+<p>Prior work to read before building: Reading list</p></main></div></body></html>
