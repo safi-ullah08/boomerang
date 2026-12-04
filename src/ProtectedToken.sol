@@ -10,6 +10,7 @@ import {
     ActionKind,
     Decision,
     HeldPayment,
+    KeyRole,
     PaymentStatus,
     PasskeyApproval,
     PaymentTerms,
@@ -73,6 +74,12 @@ contract ProtectedToken is IProtectedToken {
 
     /// @dev Passkey approval nonces, per owner. One nonce space for payments and unwraps.
     mapping(address owner => mapping(uint256 nonce => bool)) internal _nonceUsed;
+
+    // ---------------------------------------------------------------- unwrap state (#7)
+
+    /// @dev At most one pending unwrap per account. Its amount stays in `_settled` but is set aside: `_pay` cannot
+    /// spend it. An amount of zero means none is pending.
+    mapping(address account => PendingUnwrap) internal _unwraps;
 
     /// @param asset_ The asset: zero for native ETH, otherwise an ERC-20.
     /// @param vault_ The vault that holds the asset.
@@ -166,18 +173,64 @@ contract ProtectedToken is IProtectedToken {
     // ---------------------------------------------------------------- unwrap
 
     /// @inheritdoc IProtectedToken
-    function requestUnwrap(uint256, uint256, uint64, bytes calldata) external pure {
-        revert NotBuilt(); // ponytail: #7
+    /// @dev The caller unwraps its own settled balance, under its own rules. A registered owner (one with rule keys)
+    /// needs its passkey; a plain holder, such as a seller, has no passkey and `passkeySig` is ignored. The policy
+    /// rejects an agent key and a registered owner without the passkey (invariant 8). Unwraps are not counted
+    /// against any budget, so the policy is only asked, with `check`.
+    function requestUnwrap(uint256 amount, uint256 nonce, uint64 deadline, bytes calldata passkeySig) external {
+        if (_unwraps[msg.sender].amount != 0) revert UnwrapPending();
+        _fold(msg.sender);
+        if (_settled[msg.sender] < amount) revert InsufficientSettled();
+
+        bool passkeyApproved = registry.ruleKeysOf(msg.sender).length != 0;
+        if (passkeyApproved) {
+            // ponytail: external self-call because the shared digest helper takes calldata; make it take memory (or
+            // add an internal variant) if the extra call's gas ever matters.
+            bytes32 digest =
+                this.unwrapApprovalDigest(UnwrapApproval(msg.sender, address(this), amount, nonce, deadline));
+            _usePasskey(msg.sender, digest, nonce, deadline, passkeySig);
+        }
+        Decision decision = policy.check(
+            Action({
+                kind: ActionKind.Unwrap,
+                key: msg.sender,
+                owner: msg.sender,
+                recipient: address(0),
+                asset: asset,
+                amount: amount,
+                assetOut: address(0),
+                passkeyApproved: passkeyApproved
+            })
+        );
+        if (decision != Decision.Settle) revert Rejected();
+
+        uint64 readyAt = uint64(block.timestamp) + policy.unwrapDelay();
+        _unwraps[msg.sender] = PendingUnwrap({amount: amount, readyAt: readyAt});
+        emit UnwrapRequested(msg.sender, amount, readyAt);
     }
 
     /// @inheritdoc IProtectedToken
-    function finishUnwrap() external pure {
-        revert NotBuilt(); // ponytail: #7
+    function finishUnwrap() external {
+        PendingUnwrap memory u = _unwraps[msg.sender];
+        if (u.amount == 0) revert NoUnwrapPending();
+        if (block.timestamp < u.readyAt) revert UnwrapNotReady();
+        delete _unwraps[msg.sender];
+        // The set-aside amount never left `_settled`, so it is still there to burn.
+        _settled[msg.sender] -= u.amount;
+        totalSupply -= u.amount;
+        emit Transfer(msg.sender, address(0), u.amount);
+        emit UnwrapFinished(msg.sender, u.amount);
+        IVault(vault).burn(msg.sender, u.amount);
     }
 
     /// @inheritdoc IProtectedToken
-    function cancelUnwrap(address) external pure {
-        revert NotBuilt(); // ponytail: #7
+    function cancelUnwrap(address account) external {
+        uint256 amount = _unwraps[account].amount;
+        if (amount == 0) revert NoUnwrapPending();
+        KeyRole role = registry.roleOf(account, msg.sender);
+        if (role != KeyRole.RuleKey && role != KeyRole.Watcher) revert NotRuleKeyOrWatcher();
+        delete _unwraps[account];
+        emit UnwrapCancelled(account, amount, msg.sender);
     }
 
     // ---------------------------------------------------------------- no approvals (invariant 14)
@@ -227,8 +280,8 @@ contract ProtectedToken is IProtectedToken {
     }
 
     /// @inheritdoc IProtectedToken
-    function pendingUnwrapOf(address) external pure returns (PendingUnwrap memory) {
-        // ponytail: #7. Nothing can be pending until unwrap exists.
+    function pendingUnwrapOf(address account) external view returns (PendingUnwrap memory) {
+        return _unwraps[account];
     }
 
     /// @inheritdoc IProtectedToken
@@ -260,7 +313,8 @@ contract ProtectedToken is IProtectedToken {
         if (owner == address(0)) owner = msg.sender;
 
         _fold(owner);
-        if (_settled[owner] < amount) revert InsufficientSettled();
+        // A pending unwrap's amount is set aside and cannot be spent (#7).
+        if (_settled[owner] < amount + _unwraps[owner].amount) revert InsufficientSettled();
 
         Decision decision = policy.spend(
             Action({
