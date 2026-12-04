@@ -1,1 +1,124 @@
-# boomerang
+# Boomerang
+
+**An on-chain security protocol for tokens, built for the day you or your agent slips up.**
+
+Even if your agent's key leaks, your money doesn't.
+
+Boomerang wraps an asset 1:1 into a protected token that carries its owner's rules. An agent key can pay and swap within limits. A payment to an address the owner hasn't trusted lands *held*: the receiver can see it but can't move it until the hold ends, and the owner or their watcher can cancel it and get the money back. The real asset never leaves the vault until the owner unwraps it with a passkey and waits out a delay.
+
+> **Status:** in development for ETHGlobal Agentic Markets. This README describes the design. Sections are filled in as each part lands.
+
+## Why
+
+Most agent-security tools are guards that run before the agent acts: a cap, a veto, a simulation. They limit what a stolen or tricked key can take. None of them brings anything back once a payment gets through.
+
+Boomerang puts the rules on the asset instead of the agent, so they hold no matter which wallet, framework or key is used:
+
+- **A budget caps the loss.** The agent key can only spend within its limits.
+- **A hold makes the loss recoverable.** Payments to untrusted addresses can be cancelled before they settle.
+- **A delayed unwrap protects the exit.** Even a stolen owner passkey can't pull the real asset out quietly.
+- **DeFi still works.** The agent can swap through Uniswap, and the proceeds stay protected under the same owner.
+
+## How it works
+
+### Architecture
+
+![Architecture](docs/diagrams/01-architecture.svg)
+
+### Contracts
+
+![Class diagram](docs/diagrams/02-classes.svg)
+
+| Contract | What it does |
+| --- | --- |
+| **Vault** | One per asset, from a factory, never upgradable. Holds the real asset 1:1 and measures what actually arrives. |
+| **Protected token** (bETH, bUSDC) | The ledger. Settled and held balances, payments, cancels, delayed unwrap. No `approve`, no `permit`. |
+| **Policy** | Answers yes or no to each action. It can never move funds or call a vault. |
+| **Key registry** | Who is who: agent keys, the owner's passkey, rule keys and watchers. |
+| **Swap adapter** | Takes the asset out of one vault, trades on Uniswap, and delivers the proceeds into another vault in one transaction. |
+| **Price reference** | The pool's time-averaged price, used to set the minimum a swap must return. |
+
+### A payment to a stranger
+
+![Held payment sequence](docs/diagrams/03-sequence-held-payment.svg)
+
+### A swap across two vaults
+
+![Swap sequence](docs/diagrams/04-sequence-swap.svg)
+
+More diagrams, with their PlantUML sources, are in [`docs/diagrams`](docs/diagrams): the [dependency graph](docs/diagrams/05-dependencies.svg) and the [payment decision flow](docs/diagrams/06-payment-decision.svg).
+
+## Invariants
+
+Nineteen rules that must hold in every state. Each one becomes a test, written before the code it covers. Rules 1 and 15 are the two to protect at all costs: together they mean no adapter and no key can take value out of a vault.
+
+1. The protected supply of each asset always equals the amount of that asset held in the vault, including straight after a swap.
+2. Spending signed by the agent key alone never exceeds the budget in any window.
+3. No payment above the budget completes without a valid passkey approval.
+4. A passkey approval names one exact recipient and amount, works once, and cannot be replayed or altered.
+5. Held tokens can never be transferred or unwrapped. They can be swapped once, only into a listed stablecoin, and the result stays held with the same cancel right and end time.
+6. A cancel during the hold returns the full held amount to the sender, in the asset it is then held in. A cancel after the hold always fails.
+7. The agent key can never change the budget, the trusted list, the hold length or any key.
+8. No unwrap happens without the owner's approval, and never of held tokens.
+9. The policy code can never mint tokens or release the asset. Only the vault mints and burns, and only on a wrap, an unwrap or an adapter round trip.
+10. A key replacement never completes before its delay has passed, or after a veto.
+11. The output of a swap is always issued to the wallet that held the input, never to another address.
+12. A swap fails if the pair or pool is not approved, or if the vault would receive less than the minimum.
+13. No adapter holds funds after a transaction ends.
+14. No approve or permit call ever succeeds. The only spending right a key other than the owner's can hold is a budget set by the rule keys.
+15. Round trip: whatever any adapter takes out of the vault, at least the set minimum value returns in the same transaction, credited to the same owner, or the transaction reverts. The vault enforces this, not the adapter.
+16. An agent key can never open a position that can be liquidated. Borrowing exists only where the owner has opted in, within the cap the owner set.
+17. The minimum in rule 15 is always computed by the vault, from a price that cannot be moved within one block. No value supplied by the agent can lower it.
+18. Instant, final payments to sellers outside the trusted list never exceed the discretionary budget, which is zero unless the owner opted in and refills only when the owner clears the review queue.
+19. A watcher can do exactly one thing: cancel a held payment, which returns the money to its sender. No call by a watcher ever moves funds anywhere else, changes a rule or touches a settled balance.
+
+## Prior work
+
+Boomerang builds on existing ideas. The parts are familiar; what is new, to our knowledge, is putting them on the asset itself, with no judge or platform key, and keeping DeFi usable.
+
+**Reversible and recoverable tokens**
+
+- [ERC-20R and ERC-721R](https://arxiv.org/abs/2208.00543) (Stanford): tokens that can be reversed within a short window by a panel of judges. Boomerang takes the window and drops the judges: only the sender's side can cancel, and only while the payment is held.
+- [R-Pool](https://arxiv.org/abs/2312.14375): how reversible tokens can be traded against ordinary ones. It shows why reversibility usually breaks DeFi, which is the problem the in-vault swap is built to avoid.
+- Circle's Recoverable Wrapper Tokens: a 1:1 wrapper with delayed, recoverable transfers. The closest design to the hold; Boomerang adds agent keys, budgets and swaps on top.
+
+**Vaults and delayed exits**
+
+- [Bitcoin Covenants](https://link.springer.com/chapter/10.1007%2F978-3-662-53357-4_9) (2016): vaults that make key theft unprofitable through a delay and a recovery key.
+- [OP_VAULT, BIP-345](https://github.com/bitcoin/bips/blob/master/bip-0345.mediawiki): a delayed withdrawal that a watcher can sweep to safety. The delayed unwrap follows this shape.
+- [Phoenix](https://arxiv.org/abs/2106.01240): a smart-contract vault with delayed, cancellable withdrawals.
+
+**Agent spending controls**
+
+- [Safe](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit) with [Zodiac](https://github.com/gnosisguild/zodiac) Roles and Delay, and [ERC-7715](https://eips.ethereum.org/EIPS/eip-7715): allowances and permissions set on the account. They cap what a key can take. Boomerang's rules sit on the asset and can also bring a payment back.
+- [AgentBank](https://arxiv.org/abs/2611.32389): a pooled ledger with spending mandates and a proven bound on the loss from a compromised agent key. Boomerang shares the bound and adds the hold and the recovery path.
+
+**Attacks on agents**
+
+- [Real AI Agents with Fake Memories](https://arxiv.org/abs/2503.16248) (Princeton): injected context makes agents holding wallets send funds to attackers. The demo's poisoned-memory scenario is inspired by this paper.
+
+## Repository
+
+```
+docs/SPEC.md        the protocol spec (source of truth)
+docs/SPEC.html      a readable copy of the spec
+docs/diagrams/      PlantUML sources and rendered SVGs
+```
+
+Contracts, tests, the watcher and the demo are added here as they are built.
+
+## Sponsor integrations (planned)
+
+- **Uniswap:** agent swaps go through a Uniswap v3 pool, with the minimum output set by the protocol, not the agent.
+- **ENS:** the trusted list and agent identities are read by name.
+- **Hedera:** a guardian agent that watches held payments and cancels suspicious ones.
+
+## How AI was used
+
+This project is built with Claude as a coding assistant. Commits made with it carry a `Co-Authored-By: Claude` line. The spec and diagrams in `docs/` are the planning artifacts the code is generated and reviewed against.
+
+## Limits
+
+- Testnet only. The contracts are unaudited.
+- A receiver who is not on the owner's trusted list waits out the hold before the money is theirs.
+- Disputes between a buyer and a seller are out of scope. Boomerang handles theft and mistakes, where the owner alone decides.
