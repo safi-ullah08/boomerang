@@ -213,6 +213,7 @@ A watcher answers the case where a theft happens while the owner is asleep or tr
 
 - Protected tokens have no approve function and no permit function. A call to either fails.
 - The budget is the only way to let another key spend. It names the agent key, an amount per period and an expiry.
+- After the expiry the agent key can do nothing, not even with the passkey: no payment, over the budget or within it, and no swap. The owner sets a new budget to start it again.
 - Only the rule keys can set or change a budget. The spending key cannot grant one, so a single phished signature cannot hand over the balance.
 - Balances and transfer events stay standard, so wallets and explorers can still display the token. It is deliberately not a full ERC-20.
 - Nothing is lost for DeFi. Outside protocols reach funds only through an adapter, where the vault approves the real asset for the exact amount inside one transaction.

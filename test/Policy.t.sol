@@ -241,13 +241,22 @@ contract PolicyTest is Test {
         _eq(policy.check(_approved(_agentPay(seller, 10e6 + 1))), Decision.Settle);
     }
 
-    function test_Expiry_KeyCanSpendNothingAlone() public {
+    function test_Expiry_KeyCanSpendNothing_EvenWithPasskey() public {
         Budget memory b = _budget(100e6);
-        b.expiry = uint64(block.timestamp + LOOSENING_DELAY + 1 hours);
+        b.canSwap = true;
+        b.expiry = uint64(block.timestamp + 2 * LOOSENING_DELAY + 1 hours);
         _setBudget(b);
+        _loosen(abi.encodeCall(policy.setPair, (owner, usdc, weth, true, new bytes[](0))));
+        Action memory swap = Action(ActionKind.Swap, agent, owner, address(0), usdc, 1e6, weth, false);
         _eq(policy.check(_agentPay(seller, 1e6)), Decision.Settle);
+        _eq(policy.check(_approved(_agentPay(stranger, 500e6))), Decision.Hold);
+        _eq(policy.check(swap), Decision.Settle);
         vm.warp(b.expiry + 1);
         _eq(policy.check(_agentPay(seller, 1e6)), Decision.Reject);
+        _eq(policy.check(_approved(_agentPay(seller, 1e6))), Decision.Reject);
+        _eq(policy.check(_approved(_agentPay(stranger, 500e6))), Decision.Reject);
+        _eq(policy.check(swap), Decision.Reject);
+        _eq(policy.check(_approved(swap)), Decision.Reject);
         assertEq(policy.remaining(owner, agent), 0);
     }
 
