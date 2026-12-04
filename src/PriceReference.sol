@@ -8,34 +8,48 @@ import {OracleLibrary} from "./libraries/OracleLibrary.sol";
 import {TickMath} from "./libraries/TickMath.sol";
 
 /// @title PriceReference
-/// @notice Prices ETH against USDC from one Uniswap v3 pool's time-weighted average tick over the last 30 minutes.
+/// @notice Prices one asset in another from the Uniswap v3 pool registered for that pair, using the pool's
+/// time-weighted average tick over the last 30 minutes. A pair without a registered pool has no price.
 /// Never reads `slot0`: the spot price can be pushed within one transaction, the average cannot.
-/// @dev The pool's price is a ratio of raw token units, so it already carries both tokens' decimals (18 for WETH, 6
-/// for USDC). No decimals are read or scaled here. Native ETH is `address(0)`, as in the vault, and is priced as WETH.
-/// ponytail: one pool, one pair (ETH/USDC), fixed at deployment, as the spec allows only these two assets. A pool
-/// registry is needed once a third asset can be wrapped.
+/// @dev A pool's price is a ratio of raw token units, so it already carries both tokens' decimals. No decimals are
+/// read or scaled here. Native ETH is `address(0)`, as in the vault, and is priced as WETH. No multi-hop routing: a
+/// USDC value needs a direct pool with USDC.
+// ponytail: pools fixed at deployment; a new pair means a new PriceReference (or a curated registry if that becomes painful)
 contract PriceReference is IPriceReference {
     /// @notice The averaging window: about 30 minutes, as the spec decides.
     uint32 public constant WINDOW = 30 minutes;
     /// @notice Slippage is given in hundredths of a percent; this is 100%.
     uint256 internal constant BPS = 10_000;
 
-    /// @notice The ETH/USDC pool read for every price.
-    address public immutable pool;
     /// @notice The USDC token, the budget's unit.
     address public immutable usdc;
-    /// @notice The WETH token in the pool, standing in for native ETH.
+    /// @notice The WETH token, standing in for native ETH.
     address public immutable weth;
 
-    /// @param pool_ A Uniswap v3 pool whose two tokens are exactly `usdc_` and `weth_`.
+    /// @dev token0 => token1 => pool, with token0 < token1 as the pool sorts them.
+    mapping(address => mapping(address => address)) internal _pools;
+
     /// @param usdc_ The USDC token.
     /// @param weth_ The WETH token.
-    constructor(address pool_, address usdc_, address weth_) {
-        (address token0, address token1) = usdc_ < weth_ ? (usdc_, weth_) : (weth_, usdc_);
-        if (IUniswapV3Pool(pool_).token0() != token0 || IUniswapV3Pool(pool_).token1() != token1) revert NoPool();
-        pool = pool_;
+    /// @param pools Uniswap v3 pools, at most one per pair. Each is registered under its own `token0`/`token1`.
+    constructor(address usdc_, address weth_, address[] memory pools) {
         usdc = usdc_;
         weth = weth_;
+        for (uint256 i; i < pools.length; ++i) {
+            address pool = pools[i];
+            if (pool == address(0)) revert NoPool();
+            address token0 = IUniswapV3Pool(pool).token0();
+            address token1 = IUniswapV3Pool(pool).token1();
+            if (_pools[token0][token1] != address(0)) revert PoolExists();
+            _pools[token0][token1] = pool;
+        }
+    }
+
+    /// @inheritdoc IPriceReference
+    function poolFor(address a, address b) public view returns (address) {
+        if (a == address(0)) a = weth;
+        if (b == address(0)) b = weth;
+        return a < b ? _pools[a][b] : _pools[b][a];
     }
 
     /// @inheritdoc IPriceReference
@@ -58,7 +72,7 @@ contract PriceReference is IPriceReference {
     }
 
     /// @inheritdoc IPriceReference
-    /// @dev Rounds down. USDC is returned unchanged.
+    /// @dev Rounds down. USDC is returned unchanged; any other asset needs a direct pool with USDC.
     function valueInUsdc(address asset, uint256 amount) external view returns (uint256) {
         if (asset == usdc) return amount;
         return _quote(asset, usdc, amount);
@@ -73,8 +87,9 @@ contract PriceReference is IPriceReference {
     function _quote(address assetIn, address assetOut, uint256 amount) internal view returns (uint256) {
         address tokenIn = assetIn == address(0) ? weth : assetIn;
         address tokenOut = assetOut == address(0) ? weth : assetOut;
-        bool pair = (tokenIn == weth && tokenOut == usdc) || (tokenIn == usdc && tokenOut == weth);
-        if (!pair) revert NoPool();
+        // Same token (including ETH and WETH) finds nothing: a pair needs two different tokens.
+        address pool = poolFor(tokenIn, tokenOut);
+        if (pool == address(0)) revert NoPool();
         return OracleLibrary.getQuoteAtTick(_meanTick(pool, WINDOW), amount, tokenIn, tokenOut);
     }
 

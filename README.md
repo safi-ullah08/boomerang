@@ -147,6 +147,6 @@ This project is built with Claude as a coding assistant. Commits made with it ca
 ## Limits
 
 - Testnet only. The contracts are unaudited.
-- Prices come from one Uniswap v3 pool's 30-minute average. A quiet testnet pool gives a thin average that is cheaper to move over several blocks than a busy mainnet pool, so the swap minimum and the USDC budget are only as sound as that pool.
+- Each price comes from the 30-minute average of the one Uniswap v3 pool registered for that pair. Pools are fixed when the price reference is deployed, a pair without one cannot be swapped, and a USDC value needs a direct pool with USDC (no routing through a third token). A quiet testnet pool gives a thin average that is cheaper to move over several blocks than a busy mainnet pool, so the swap minimum and the USDC budget are only as sound as that pool.
 - A receiver who is not on the owner's trusted list waits out the hold before the money is theirs.
 - Disputes between a buyer and a seller are out of scope. Boomerang handles theft and mistakes, where the owner alone decides.

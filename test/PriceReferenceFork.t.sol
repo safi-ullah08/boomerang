@@ -20,7 +20,9 @@ contract PriceReferenceForkTest is Test {
             return;
         }
         vm.createSelectFork(rpc);
-        ref = new PriceReference(POOL, USDC, WETH);
+        address[] memory pools = new address[](1);
+        pools[0] = POOL;
+        ref = new PriceReference(USDC, WETH, pools);
     }
 
     function test_Fork_EthPriceIsPlausible() public view {

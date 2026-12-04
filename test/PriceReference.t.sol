@@ -28,11 +28,17 @@ contract PriceReferenceTest is Test {
     function setUp() public {
         vm.warp(1_700_000_000);
         pool = new MockUniswapV3Pool(USDC, WETH, TICK_3000);
-        ref = new PriceReference(address(pool), USDC, WETH);
+        ref = _ref(USDC, WETH, address(pool));
         skip(WINDOW);
     }
 
     // ---------------------------------------------------------------- helpers
+
+    function _ref(address usdc, address weth, address p) internal returns (PriceReference) {
+        address[] memory pools = new address[](1);
+        pools[0] = p;
+        return new PriceReference(usdc, weth, pools);
+    }
 
     function _priceAtTick(int24 tick) internal pure returns (uint256) {
         uint160 s = TickMath.getSqrtRatioAtTick(tick);
@@ -52,15 +58,46 @@ contract PriceReferenceTest is Test {
     }
 
     function test_Constructor_StoresPoolAndTokens() public view {
-        assertEq(ref.pool(), address(pool));
+        assertEq(ref.poolFor(USDC, WETH), address(pool));
+        assertEq(ref.poolFor(WETH, USDC), address(pool));
+        assertEq(ref.poolFor(ETH, USDC), address(pool));
+        assertEq(ref.poolFor(USDC, ETH), address(pool));
         assertEq(ref.usdc(), USDC);
         assertEq(ref.weth(), WETH);
     }
 
-    function test_Constructor_RevertsWhenPoolHoldsOtherTokens() public {
-        MockUniswapV3Pool other = new MockUniswapV3Pool(USDC, address(0x3000), 0);
+    function test_PoolFor_ZeroWhenNone() public view {
+        assertEq(ref.poolFor(USDC, address(0x3000)), address(0));
+        assertEq(ref.poolFor(ETH, WETH), address(0));
+        assertEq(ref.poolFor(USDC, USDC), address(0));
+    }
+
+    function test_Constructor_NoPools() public {
+        PriceReference r = new PriceReference(USDC, WETH, new address[](0));
+        assertEq(r.poolFor(USDC, WETH), address(0));
         vm.expectRevert(IPriceReference.NoPool.selector);
-        new PriceReference(address(other), USDC, WETH);
+        r.valueInUsdc(ETH, 1 ether);
+        assertEq(r.valueInUsdc(USDC, 7), 7);
+    }
+
+    function test_Constructor_RevertsOnZeroPool() public {
+        address[] memory pools = new address[](2);
+        pools[0] = address(pool);
+        vm.expectRevert(IPriceReference.NoPool.selector);
+        new PriceReference(USDC, WETH, pools);
+    }
+
+    function test_Constructor_RevertsOnDuplicatePair() public {
+        address[] memory pools = new address[](2);
+        pools[0] = address(pool);
+        // Another pool for the same pair, tokens given the other way round.
+        pools[1] = address(new MockUniswapV3Pool(WETH, USDC, 0));
+        vm.expectRevert(IPriceReference.PoolExists.selector);
+        new PriceReference(USDC, WETH, pools);
+
+        pools[1] = address(pool);
+        vm.expectRevert(IPriceReference.PoolExists.selector);
+        new PriceReference(USDC, WETH, pools);
     }
 
     // ---------------------------------------------------------------- twap
@@ -180,7 +217,7 @@ contract PriceReferenceTest is Test {
         address usdc = address(0x2000);
         address weth = address(0x1000);
         MockUniswapV3Pool p = new MockUniswapV3Pool(usdc, weth, -TICK_3000);
-        PriceReference r = new PriceReference(address(p), usdc, weth);
+        PriceReference r = _ref(usdc, weth, address(p));
         skip(WINDOW);
         assertEq(p.token0(), weth);
         assertEq(r.valueInUsdc(ETH, 1 ether), ONE_ETH_IN_USDC);
@@ -194,7 +231,7 @@ contract PriceReferenceTest is Test {
 
     function test_ValueInUsdc_RevertsWithoutEnoughHistory() public {
         MockUniswapV3Pool p = new MockUniswapV3Pool(USDC, WETH, TICK_3000);
-        PriceReference r = new PriceReference(address(p), USDC, WETH);
+        PriceReference r = _ref(USDC, WETH, address(p));
         vm.expectRevert(IPriceReference.NotEnoughHistory.selector);
         r.valueInUsdc(ETH, 1 ether);
         assertEq(r.valueInUsdc(USDC, 5), 5);
@@ -227,7 +264,17 @@ contract PriceReferenceTest is Test {
         vm.expectRevert(IPriceReference.NoPool.selector);
         ref.minimumOut(USDC, USDC, 1, 0);
         vm.expectRevert(IPriceReference.NoPool.selector);
+        ref.minimumOut(ETH, ETH, 1, 0);
+    }
+
+    /// @dev Wrapping ETH into WETH is not a swap: no pool, no price.
+    function test_MinimumOut_RevertsForEthAndWeth() public {
+        vm.expectRevert(IPriceReference.NoPool.selector);
         ref.minimumOut(ETH, WETH, 1, 0);
+        vm.expectRevert(IPriceReference.NoPool.selector);
+        ref.minimumOut(WETH, ETH, 1, 0);
+        vm.expectRevert(IPriceReference.NoPool.selector);
+        ref.minimumOut(WETH, WETH, 1, 0);
     }
 
     function test_MinimumOut_RevertsForUnknownAsset() public {
@@ -239,7 +286,7 @@ contract PriceReferenceTest is Test {
 
     function test_MinimumOut_RevertsWithoutEnoughHistory() public {
         MockUniswapV3Pool p = new MockUniswapV3Pool(USDC, WETH, TICK_3000);
-        PriceReference r = new PriceReference(address(p), USDC, WETH);
+        PriceReference r = _ref(USDC, WETH, address(p));
         skip(WINDOW - 1);
         vm.expectRevert(IPriceReference.NotEnoughHistory.selector);
         r.minimumOut(ETH, USDC, 1 ether, 0);
@@ -258,6 +305,56 @@ contract PriceReferenceTest is Test {
         amount = bound(amount, 0, 1e30);
         uint256 usdc = ref.minimumOut(ETH, USDC, amount, 0);
         assertLe(ref.minimumOut(USDC, ETH, usdc, 0), amount);
+    }
+
+    // ---------------------------------------------------------------- several pools
+
+    // TOKEN: 18 decimals, priced in USDC. TOKEN8: 8 decimals, priced only in WETH.
+    address constant TOKEN = address(0x3000);
+    address constant TOKEN8 = address(0x4000);
+    /// @dev USDC is token0: TOKEN wei per USDC unit = 1.0001^269392, about 5e11, so 1 TOKEN is about 2 USDC.
+    int24 constant TICK_TOKEN = 269_392;
+    /// @dev WETH is token0: TOKEN8 units per WETH wei = 1.0001^-260229, about 5e-12, so 1 ETH is about 0.05 TOKEN8.
+    int24 constant TICK_TOKEN8 = -260_229;
+
+    function _multi() internal returns (PriceReference r) {
+        address[] memory pools = new address[](3);
+        pools[0] = address(new MockUniswapV3Pool(USDC, WETH, TICK_3000));
+        pools[1] = address(new MockUniswapV3Pool(TOKEN, USDC, TICK_TOKEN));
+        pools[2] = address(new MockUniswapV3Pool(TOKEN8, WETH, TICK_TOKEN8));
+        r = new PriceReference(USDC, WETH, pools);
+        skip(WINDOW);
+        assertEq(r.poolFor(TOKEN, USDC), pools[1]);
+        assertEq(r.poolFor(ETH, TOKEN8), pools[2]);
+    }
+
+    /// @dev Expected values: 1.0001^tick at 80 digits, floored.
+    function test_Multi_QuotesEachPool() public {
+        PriceReference r = _multi();
+        assertEq(r.valueInUsdc(ETH, 1 ether), ONE_ETH_IN_USDC);
+        assertEq(r.valueInUsdc(TOKEN, 1e18), 2_000_041);
+        assertEq(r.minimumOut(TOKEN, USDC, 1e18, 0), 2_000_041);
+        assertEq(r.minimumOut(USDC, TOKEN, 2e6, 0), 999_979_194_638_430_710);
+        assertEq(r.minimumOut(ETH, TOKEN8, 1 ether, 0), 4_999_921);
+        assertEq(r.minimumOut(WETH, TOKEN8, 1 ether, 0), 4_999_921);
+        assertEq(r.minimumOut(TOKEN8, ETH, 0.05e8, 0), 1_000_015_738_365_893_742);
+    }
+
+    function test_Multi_UnregisteredPairRevertsNoPool() public {
+        PriceReference r = _multi();
+        vm.expectRevert(IPriceReference.NoPool.selector);
+        r.minimumOut(TOKEN, ETH, 1e18, 0);
+        vm.expectRevert(IPriceReference.NoPool.selector);
+        r.minimumOut(TOKEN, TOKEN8, 1e18, 0);
+        vm.expectRevert(IPriceReference.NoPool.selector);
+        r.minimumOut(ETH, WETH, 1 ether, 0);
+    }
+
+    /// @dev No multi-hop: TOKEN8 has a WETH pool and WETH has a USDC pool, but TOKEN8 has no USDC value.
+    function test_Multi_ValueInUsdcNeedsDirectPool() public {
+        PriceReference r = _multi();
+        vm.expectRevert(IPriceReference.NoPool.selector);
+        r.valueInUsdc(TOKEN8, 1e8);
     }
 
     // ---------------------------------------------------------------- fuzz: mean tick
