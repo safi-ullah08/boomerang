@@ -6,94 +6,10 @@ import {stdError} from "forge-std/StdError.sol";
 import {Vault} from "../src/Vault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {IVault} from "../src/interfaces/IVault.sol";
-
-/// @dev Out units per in unit. Both mock assets use 18 decimals.
-uint256 constant PRICE = 2000;
+import {MockERC20, HostileToken} from "./mocks/MockERC20.sol";
+import {MockAdapter, PRICE} from "./mocks/MockAdapter.sol";
 
 // ---------------------------------------------------------------- mocks
-
-/// @dev A plain ERC-20 with open minting.
-contract MockERC20 {
-    mapping(address => uint256) internal _bal;
-    mapping(address => mapping(address => uint256)) public allowance;
-
-    function balanceOf(address account) public view virtual returns (uint256) {
-        return _bal[account];
-    }
-
-    function decimals() external pure returns (uint8) {
-        return 18;
-    }
-
-    function mint(address to, uint256 amount) external {
-        _bal[to] += amount;
-    }
-
-    function approve(address spender, uint256 amount) external returns (bool) {
-        allowance[msg.sender][spender] = amount;
-        return true;
-    }
-
-    function transfer(address to, uint256 amount) external virtual returns (bool) {
-        _move(msg.sender, to, amount);
-        return true;
-    }
-
-    function transferFrom(address from, address to, uint256 amount) external virtual returns (bool) {
-        allowance[from][msg.sender] -= amount;
-        _move(from, to, amount);
-        return true;
-    }
-
-    function _move(address from, address to, uint256 amount) internal {
-        _bal[from] -= amount;
-        _bal[to] += amount;
-    }
-}
-
-/// @dev A token that attacks the vault holding it: re-enters, lies about balances, takes a fee or returns false.
-contract HostileToken is MockERC20 {
-    enum Mode {
-        None,
-        Reenter,
-        Lie,
-        Fee,
-        ReturnFalse
-    }
-
-    Mode public mode;
-    address public vault;
-    mapping(address => uint256) public fake;
-
-    function setMode(Mode mode_, address vault_) external {
-        (mode, vault) = (mode_, vault_);
-    }
-
-    function balanceOf(address account) public view override returns (uint256) {
-        return _bal[account] + fake[account];
-    }
-
-    function transfer(address to, uint256 amount) external override returns (bool) {
-        if (mode == Mode.ReturnFalse) return false;
-        if (mode == Mode.Reenter) IVault(vault).burn(to, amount);
-        _move(msg.sender, to, amount);
-        return true;
-    }
-
-    function transferFrom(address from, address to, uint256 amount) external override returns (bool) {
-        if (mode == Mode.ReturnFalse) return false;
-        if (mode == Mode.Reenter) IVault(vault).mint(from, amount);
-        allowance[from][msg.sender] -= amount;
-        if (mode == Mode.Fee) {
-            uint256 fee = amount / 100;
-            _move(from, address(0xFEE), fee);
-            amount -= fee;
-        }
-        if (mode == Mode.Lie) fake[to] += amount; // reports twice what arrived
-        _move(from, to, amount);
-        return true;
-    }
-}
 
 /// @dev Stands in for the protected token (#5): a bare ledger that only goes through its vault.
 contract MockProtectedToken {
@@ -135,51 +51,6 @@ contract MockPriceReference {
     function minimumOut(address, address, uint256 amountIn, uint256 slippageBps) external pure returns (uint256) {
         return amountIn * PRICE * (10_000 - slippageBps) / 10_000;
     }
-}
-
-/// @dev Stands in for the swap adapter (#11). Honest, or hostile in one of several ways.
-contract MockAdapter {
-    enum Mode {
-        Honest,
-        Short,
-        Keep,
-        CreditOther,
-        Reenter
-    }
-
-    address public constant POOL = address(0xB001);
-    Mode public mode;
-
-    function setMode(Mode mode_) external {
-        mode = mode_;
-    }
-
-    function execute(address assetIn, uint256 amountIn, address assetOut, address to)
-        external
-        payable
-        returns (uint256)
-    {
-        if (mode == Mode.Reenter) IVault(msg.sender).burn(to, amountIn);
-        if (mode == Mode.Keep) return type(uint256).max;
-        if (assetIn == address(0)) {
-            (bool sent,) = POOL.call{value: amountIn}("");
-            require(sent);
-        } else {
-            require(MockERC20(assetIn).transfer(POOL, amountIn));
-        }
-        uint256 out = amountIn * PRICE;
-        if (mode == Mode.Short) out = out * 98 / 100;
-        if (assetOut == address(0)) {
-            (bool paid,) = to.call{value: out}(""); // the test funds the adapter with ETH first
-            require(paid);
-        } else {
-            MockERC20(assetOut).mint(to, out);
-        }
-        if (mode == Mode.CreditOther) IVault(to).receiveFor(address(0xBAD));
-        return type(uint256).max; // lies; the vault ignores it
-    }
-
-    receive() external payable {}
 }
 
 /// @dev Overwrites the vault's `token` (storage slot 0) with a mock. The factory binds the real protected token,

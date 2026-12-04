@@ -9,7 +9,7 @@ import {VaultFactory} from "../src/VaultFactory.sol";
 import {Vault} from "../src/Vault.sol";
 import {IProtectedToken} from "../src/interfaces/IProtectedToken.sol";
 import {Budget, PasskeyPublicKey, PaymentStatus} from "../src/interfaces/Types.sol";
-import {MockERC20} from "./Vault.t.sol";
+import {MockERC20} from "./mocks/MockERC20.sol";
 import {MockPriceReference} from "./mocks/MockPriceReference.sol";
 
 /// @notice The real KeyRegistry, Policy, VaultFactory, Vault and ProtectedToken together. Only the asset and the

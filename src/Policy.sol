@@ -124,7 +124,9 @@ contract Policy is IPolicy {
 
         // 2. Main budget, counted in USDC. An asset with no USDC pool cannot be counted, so it cannot be spent.
         try priceReference.valueInUsdc(a.asset, a.amount) returns (uint256 v) {
-            value = v;
+            // Dust worth less than one USDC unit counts as one, so it can never slip past the budget or the hold
+            // by rounding to nothing.
+            value = v == 0 ? 1 : v;
         } catch {
             return (Decision.Reject, 0, false);
         }

@@ -327,6 +327,16 @@ contract PolicyTest is Test {
         assertEq(policy.usageOf(owner, agent).discretionarySpent, 0);
     }
 
+    /// @dev Found by the system invariant suite: 1 wei of ETH is worth 0 USDC units, which used to fit inside a
+    /// discretionary amount of 0 and settle at once. Dust now counts as one unit.
+    function testFuzz_Dust_HoldsAndCounts(uint256 wei_) public {
+        wei_ = bound(wei_, 1, 1e18 / ETH_RATE); // worth less than one USDC unit
+        _setBudget(_budget(100e6));
+        Action memory a = Action(ActionKind.Pay, agent, owner, stranger, address(0), wei_, address(0), false);
+        _eq(_spend(a), Decision.Hold);
+        assertEq(policy.usageOf(owner, agent).spent, 1);
+    }
+
     function test_Discretionary_SettlesUntilUsedThenHolds() public {
         Budget memory b = _budget(100e6);
         b.discretionary = 5e6;
