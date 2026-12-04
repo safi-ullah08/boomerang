@@ -72,6 +72,32 @@ Nineteen rules that must hold in every state. Each one becomes a test, written b
 18. Instant, final payments to sellers outside the trusted list never exceed the discretionary budget, which is zero unless the owner opted in and refills only when the owner clears the review queue.
 19. A watcher can do exactly one thing: cancel a held payment, which returns the money to its sender. No call by a watcher ever moves funds anywhere else, changes a rule or touches a settled balance.
 
+### Which test checks each invariant
+
+[`test/invariant/System.t.sol`](test/invariant/System.t.sol) runs the real contracts under random sequences of calls by the owner, the agent key (which also tries everything an attacker holding it could call), receivers, the watcher and the rule keys, while time passes and the market pays short. Rules that can only be seen around one call are checked inside its handler and reported by `invariant_RulesCheckedAroundEachCall`. CI runs everything with the `ci` profile's higher run counts.
+
+| # | Invariant test (system) | Other tests |
+|---|---|---|
+| 1 | `invariant_01_13_BackedAndAdapterEmpty`, `invariant_01_BalancesSumToSupply` | `VaultInvariantTest.invariant_SupplyEqualsAssetHeld`, `ProtectedTokenInvariantTest` |
+| 2 | `invariant_02_UsageWithinBudget`; handler `agent_pay`, `agent_swap` | `testFuzz_ManySmallPayments_NeverExceedWindow`, `testFuzz_Dust_HoldsAndCounts` |
+| 3 | handler `agent_payApproved` | `testFuzz_Invariant3_OverBudgetNeedsApproval`, `testFuzz_AboveBudget_RejectedWithoutPasskey` |
+| 4 | | `testFuzz_Invariant4_ReplayFails`, `testFuzz_AlteredRecipientFails`, `testFuzz_AlteredAmountFails` |
+| 5 | `invariant_05_HeldBalanceIsPaymentsInHold`; handler `receiver_transfer` | `testFuzz_Held_CannotBeSpentBeforeHoldEnds`, `test_HeldBalanceCannotBeSwapped`. The one swap of a held balance into a stablecoin is not built, so a held balance cannot be swapped at all. |
+| 6 | handler `owner_cancel` | `testFuzz_Cancel_DuringHoldReturnsFullAfterFails` |
+| 7 | handler `agent_tryForbidden` | `testFuzz_Invariant7_AgentKeyChangesNothing` |
+| 8 | handler `owner_requestUnwrap`, `receiver_unwrap`, `agent_tryForbidden` | `testFuzz_Invariant8_NoUnwrapWithoutPasskey`, `test_Request_HeldTokens_Reverts` |
+| 9 | By construction: the policy has no mint or release function, and only the token can call the vault | `testFuzz_OnlyTokenCanMintOrBurn`, `test_Spend_RejectsOtherCallers` |
+| 10 | | `testFuzz_Invariant10_ReplacementWaitsAndHonoursVeto` |
+| 11 | handler `agent_swap` | `test_AgentSwapsEthToUsdc_SameOwnerBothVaultsBacked`, `test_Swap_AdapterCannotCreditAnotherOwner` |
+| 12 | handler `agent_swap` (the market pays up to 3% short) | `test_RevertsWhenPairNotApproved`, `test_RevertsBelowMinimum_NothingChanges` |
+| 13 | `invariant_01_13_BackedAndAdapterEmpty` | `VaultInvariantTest.invariant_AdapterHoldsNothing`, `testFuzz_Adapter_OnlyVaultsCallOrReceive` |
+| 14 | handler `agent_tryForbidden` | `testFuzz_ApproveAndPermitAlwaysRevert` |
+| 15 | handler `agent_swap` | `test_Swap_RevertsWhenAdapterKeepsFunds`, `test_Swap_RevertsBelowMinimum`, `test_Swap_AdapterCannotReenter` (hostile adapter in [`test/mocks/MockAdapter.sol`](test/mocks/MockAdapter.sol)) |
+| 16 | Out of scope: no lending or borrowing in this build | |
+| 17 | | `test_SpotMoveInSameBlockDoesNotMoveResults`, `test_Swap_MinimumUsesTheVaultsSlippage` |
+| 18 | handler `agent_pay` | `testFuzz_DiscretionaryNeverExceeded`, `test_Discretionary_RefillsOnlyOnReview` |
+| 19 | handler `watcher_act` | `test_WatcherBatchSkipsPasskeyApproved_OwnerBatchDoesNot`, `test_Cancel_ByWatcher_TokensStaySettled` |
+
 ## Prior work
 
 Boomerang builds on existing ideas. The parts are familiar; what is new, to our knowledge, is putting them on the asset itself, with no judge or platform key, and keeping DeFi usable.
