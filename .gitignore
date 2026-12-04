@@ -3,3 +3,5 @@ out/
 cache/
 broadcast/
 .env
+# The demo setup's pending change ids; only needed between its two runs.
+deployments/*-setup.json
