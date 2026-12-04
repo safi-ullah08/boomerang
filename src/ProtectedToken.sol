@@ -11,8 +11,10 @@ import {
     Decision,
     HeldPayment,
     PaymentStatus,
+    PasskeyApproval,
     PaymentTerms,
-    PendingUnwrap
+    PendingUnwrap,
+    UnwrapApproval
 } from "./interfaces/Types.sol";
 
 /// @title ProtectedToken
@@ -59,6 +61,25 @@ contract ProtectedToken is IProtectedToken {
     // cancel (#8) will revisit the structure.
     mapping(address account => uint256[]) internal _incoming;
 
+    // ---------------------------------------------------------------- passkey approvals (shared by #7 and #9)
+
+    bytes32 internal constant DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 internal constant PASSKEY_APPROVAL_TYPEHASH = keccak256(
+        "PasskeyApproval(address owner,address token,address recipient,uint256 amount,uint256 nonce,uint64 deadline)"
+    );
+    bytes32 internal constant UNWRAP_APPROVAL_TYPEHASH =
+        keccak256("UnwrapApproval(address owner,address token,uint256 amount,uint256 nonce,uint64 deadline)");
+
+    /// @dev Passkey approval nonces, per owner. One nonce space for payments and unwraps.
+    mapping(address owner => mapping(uint256 nonce => bool)) internal _nonceUsed;
+
+    // ---------------------------------------------------------------- passkey-approved payments (#9)
+
+    /// @dev Payments made with a passkey approval. Only the sender's owner can cancel them, not a watcher.
+    // ponytail: kept beside `HeldPayment` instead of in it so the shared struct stays as #8 expects; fold it in later.
+    mapping(uint256 id => bool) internal _passkeyApproved;
+
     /// @param asset_ The asset: zero for native ETH, otherwise an ERC-20.
     /// @param vault_ The vault that holds the asset.
     /// @param registry_ The key registry.
@@ -87,18 +108,30 @@ contract ProtectedToken is IProtectedToken {
 
     /// @inheritdoc IProtectedToken
     function pay(address to, uint256 amount) external returns (uint256 id) {
-        return _pay(to, amount);
+        return _pay(to, amount, false);
     }
 
     /// @inheritdoc IProtectedToken
     function transfer(address to, uint256 amount) external returns (bool) {
-        _pay(to, amount);
+        _pay(to, amount, false);
         return true;
     }
 
     /// @inheritdoc IProtectedToken
-    function payApproved(address, uint256, uint256, uint64, bytes calldata) external pure returns (uint256) {
-        revert NotBuilt(); // ponytail: #9
+    /// @dev The approval names the owner the caller acts for, this token, `to`, `amount`, `nonce` and `deadline`.
+    /// The policy still decides: over the budget it settles to a trusted address and holds to a stranger.
+    function payApproved(address to, uint256 amount, uint256 nonce, uint64 deadline, bytes calldata passkeySig)
+        external
+        returns (uint256 id)
+    {
+        address owner = registry.ownerOfAgentKey(msg.sender);
+        if (owner == address(0)) owner = msg.sender;
+        bytes32 digest = _hashTyped(
+            keccak256(abi.encode(PASSKEY_APPROVAL_TYPEHASH, owner, address(this), to, amount, nonce, deadline))
+        );
+        _usePasskey(owner, digest, nonce, deadline, passkeySig);
+        id = _pay(to, amount, true);
+        _passkeyApproved[id] = true;
     }
 
     // ---------------------------------------------------------------- cancel
@@ -111,7 +144,10 @@ contract ProtectedToken is IProtectedToken {
         if (p.cancelled) revert AlreadyCancelled();
         if (block.timestamp >= p.endsAt) revert HoldEnded();
         // ponytail: no passkey check on the owner's own cancel yet; passkeys come in #9.
-        if (msg.sender != sender && !registry.isWatcher(sender, msg.sender)) revert NotOwnerOrWatcher();
+        // A payment the owner approved with the passkey is exempt from the watcher: only the owner can cancel it.
+        if (msg.sender != sender && (_passkeyApproved[id] || !registry.isWatcher(sender, msg.sender))) {
+            revert NotOwnerOrWatcher();
+        }
         p.cancelled = true;
         // The money comes back; the budget does not. The policy counted it in `spend` and is never told.
         _settled[sender] += p.amount;
@@ -217,15 +253,30 @@ contract ProtectedToken is IProtectedToken {
     }
 
     /// @inheritdoc IProtectedToken
-    function isNonceUsed(address, uint256) external pure returns (bool) {
-        return false; // ponytail: #9. No approval can be used until payApproved exists.
+    function isNonceUsed(address owner, uint256 nonce) external view returns (bool) {
+        return _nonceUsed[owner][nonce];
+    }
+
+    /// @notice The EIP-712 hash the owner's passkey signs to approve one payment.
+    function passkeyApprovalDigest(PasskeyApproval calldata a) public view returns (bytes32) {
+        return _hashTyped(
+            keccak256(
+                abi.encode(PASSKEY_APPROVAL_TYPEHASH, a.owner, a.token, a.recipient, a.amount, a.nonce, a.deadline)
+            )
+        );
+    }
+
+    /// @notice The EIP-712 hash the owner's passkey signs to approve one unwrap.
+    function unwrapApprovalDigest(UnwrapApproval calldata a) public view returns (bytes32) {
+        return
+            _hashTyped(keccak256(abi.encode(UNWRAP_APPROVAL_TYPEHASH, a.owner, a.token, a.amount, a.nonce, a.deadline)));
     }
 
     // ---------------------------------------------------------------- internals
 
     /// @dev One payment from the owner the caller acts for. An agent key spends its owner's settled balance; any
     /// other caller spends its own. The policy decides and counts it against the budget.
-    function _pay(address to, uint256 amount) internal returns (uint256 id) {
+    function _pay(address to, uint256 amount, bool passkeyApproved) internal returns (uint256 id) {
         address owner = registry.ownerOfAgentKey(msg.sender);
         if (owner == address(0)) owner = msg.sender;
 
@@ -241,7 +292,7 @@ contract ProtectedToken is IProtectedToken {
                 asset: asset,
                 amount: amount,
                 assetOut: address(0),
-                passkeyApproved: false
+                passkeyApproved: passkeyApproved
             })
         );
         if (decision == Decision.Reject) revert Rejected();
@@ -314,5 +365,24 @@ contract ProtectedToken is IProtectedToken {
             if (d <= type(uint8).max) return uint8(d);
         }
         return 18;
+    }
+
+    /// @dev Spends one passkey approval: fails once `deadline` has passed, if `nonce` was used, or if `digest` was
+    /// not signed by `owner`'s passkey. The approval must name this token; callers build `digest` with it.
+    function _usePasskey(address owner, bytes32 digest, uint256 nonce, uint64 deadline, bytes calldata sig) internal {
+        if (block.timestamp > deadline) revert ApprovalExpired();
+        if (_nonceUsed[owner][nonce]) revert ApprovalUsed();
+        if (!registry.verifyPasskey(owner, digest, sig)) revert BadApproval();
+        _nonceUsed[owner][nonce] = true;
+    }
+
+    /// @dev EIP-712 hash under this token's own domain, so an approval for one token or chain is void on another.
+    function _hashTyped(bytes32 structHash) internal view returns (bytes32) {
+        bytes32 domain = keccak256(
+            abi.encode(
+                DOMAIN_TYPEHASH, keccak256("Boomerang ProtectedToken"), keccak256("1"), block.chainid, address(this)
+            )
+        );
+        return keccak256(abi.encodePacked("\x19\x01", domain, structHash));
     }
 }
