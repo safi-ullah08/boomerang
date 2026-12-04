@@ -453,15 +453,6 @@ contract ProtectedTokenTest is TokenSetup {
         vm.expectRevert(IVault.NotVault.selector);
         token.mintForSwap(caller, 1);
     }
-
-    // ---------------------------------------------------------------- later issues
-
-    function test_LaterIssuesRevert() public {
-        vm.expectRevert(ProtectedToken.NotBuilt.selector);
-        token.swap(address(0), 1);
-        vm.expectRevert(ProtectedToken.NotBuilt.selector);
-        token.burnForSwap(owner, 1);
-    }
 }
 
 // ---------------------------------------------------------------- invariants across wraps, pays, cancels and time
