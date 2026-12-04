@@ -100,12 +100,35 @@ Boomerang builds on existing ideas. The parts are familiar; what is new, to our 
 ## Repository
 
 ```
+src/                Solidity contracts
+test/               Foundry tests
+script/             deployment scripts
+lib/forge-std/      Forge standard library (git submodule)
+foundry.toml        compiler version, optimizer and test settings
+FEEDBACK.md         developer feedback for Uniswap
 docs/SPEC.md        the protocol spec (source of truth)
 docs/SPEC.html      a readable copy of the spec
 docs/diagrams/      PlantUML sources and rendered SVGs
 ```
 
 Contracts, tests, the watcher and the demo are added here as they are built.
+
+### Build and test
+
+Needs [Foundry](https://getfoundry.sh). The compiler version is pinned in `foundry.toml` and Forge downloads it on the first build.
+
+```sh
+git clone --recurse-submodules https://github.com/safi-ullah08/boomerang
+cd boomerang
+# if you cloned without submodules:
+git submodule update --init --recursive
+
+forge build
+forge test
+forge fmt --check
+```
+
+CI runs the same format check, build and tests on every push and pull request (`.github/workflows/test.yml`).
 
 ## Sponsor integrations (planned)
 
