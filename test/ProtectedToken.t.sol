@@ -310,8 +310,7 @@ contract ProtectedTokenTest is TokenSetup {
         vm.expectRevert(IProtectedToken.InsufficientSettled.selector);
         // forge-lint: disable-next-line(erc20-unchecked-transfer)
         token.transfer(makeAddr("fence"), 1);
-        // ponytail: #7 builds unwrap; it must keep refusing held tokens.
-        vm.expectRevert(ProtectedToken.NotBuilt.selector);
+        vm.expectRevert(IProtectedToken.InsufficientSettled.selector);
         token.requestUnwrap(1, 0, 0, "");
         vm.stopPrank();
     }
@@ -466,10 +465,6 @@ contract ProtectedTokenTest is TokenSetup {
         token.swap(address(0), 1);
         vm.expectRevert(ProtectedToken.NotBuilt.selector);
         token.burnForSwap(owner, 1);
-        vm.expectRevert(ProtectedToken.NotBuilt.selector);
-        token.finishUnwrap();
-        vm.expectRevert(ProtectedToken.NotBuilt.selector);
-        token.cancelUnwrap(owner);
     }
 }
 

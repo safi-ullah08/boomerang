@@ -97,8 +97,13 @@ contract Policy is IPolicy {
     /// @return value What to count against the key's budget, in USDC. Zero when nothing is counted.
     /// @return discretionary True if it settles from the discretionary amount.
     function _decide(Action calldata a) internal view returns (Decision decision, uint256 value, bool discretionary) {
-        // An unwrap is the owner's exit: yes with the passkey, no without.
-        if (a.kind == ActionKind.Unwrap) return (a.passkeyApproved ? Decision.Settle : Decision.Reject, 0, false);
+        // An unwrap is the account's own exit, under its own rules: never by an agent key, a plain holder (no rule
+        // keys) with its own transaction, a registered owner only with the passkey (invariant 8).
+        if (a.kind == ActionKind.Unwrap) {
+            if (a.key != a.owner || registry.ownerOfAgentKey(a.key) != address(0)) return (Decision.Reject, 0, false);
+            if (registry.ruleKeysOf(a.owner).length == 0) return (Decision.Settle, 0, false);
+            return (a.passkeyApproved ? Decision.Settle : Decision.Reject, 0, false);
+        }
 
         if (a.key == a.owner) {
             // Not an agent key. A plain holder, such as a seller, has no rules here.
