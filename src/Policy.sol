@@ -117,6 +117,8 @@ contract Policy is IPolicy {
         if (registry.ownerOfAgentKey(a.key) != a.owner) return (Decision.Reject, 0, false);
 
         Budget storage b = _budgets[a.owner][a.key];
+        // 0. An expired budget lets the key do nothing at all, not even with the passkey.
+        if (block.timestamp > b.expiry) return (Decision.Reject, 0, false);
         // 1. Capability.
         if (a.kind == ActionKind.Pay ? !b.canPay : (!b.canSwap || !isPairApproved[a.owner][a.asset][a.assetOut])) {
             return (Decision.Reject, 0, false);
@@ -131,8 +133,7 @@ contract Policy is IPolicy {
             return (Decision.Reject, 0, false);
         }
         BudgetUsage storage u = _usage[a.owner][a.key];
-        bool within = block.timestamp <= b.expiry && (b.perPaymentCap == 0 || value <= b.perPaymentCap)
-            && _spentInWindow(b, u) + value <= b.perWindow;
+        bool within = (b.perPaymentCap == 0 || value <= b.perPaymentCap) && _spentInWindow(b, u) + value <= b.perWindow;
 
         // 3. Over the budget: only with the passkey, and then straight to the trusted list or a hold.
         if (!within) {
