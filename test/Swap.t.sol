@@ -15,7 +15,7 @@ import {IVault} from "../src/interfaces/IVault.sol";
 import {IERC20} from "../src/interfaces/external/IERC20.sol";
 import {ISwapRouter} from "../src/interfaces/external/ISwapRouter.sol";
 import {Budget, PasskeyPublicKey} from "../src/interfaces/Types.sol";
-import {MockERC20} from "./Vault.t.sol";
+import {MockERC20} from "./mocks/MockERC20.sol";
 import {MockUniswapV3Pool} from "./mocks/MockUniswapV3Pool.sol";
 
 // ---------------------------------------------------------------- mocks
@@ -104,21 +104,21 @@ contract MockRouter {
 abstract contract SwapSetup is Test {
     uint64 constant DELAY = 1 days;
 
-    address usdc;
-    address weth;
-    address router;
-    address price;
-    KeyRegistry reg;
-    Policy policy;
-    VaultFactory factory;
-    SwapAdapter adapter;
-    Vault ethVault;
-    Vault usdcVault;
-    ProtectedToken bEth;
-    ProtectedToken bUsdc;
+    address public usdc;
+    address public weth;
+    address public router;
+    address public price;
+    KeyRegistry public reg;
+    Policy public policy;
+    VaultFactory public factory;
+    SwapAdapter public adapter;
+    Vault public ethVault;
+    Vault public usdcVault;
+    ProtectedToken public bEth;
+    ProtectedToken public bUsdc;
 
-    address owner = makeAddr("owner");
-    address agent = makeAddr("agent");
+    address public owner = makeAddr("owner");
+    address public agent = makeAddr("agent");
     uint256[3] rulePks;
 
     function _market() internal virtual;
