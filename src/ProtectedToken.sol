@@ -276,6 +276,8 @@ contract ProtectedToken is IProtectedToken {
             HeldPayment storage p = _payments[ids[i]];
             if (!p.cancelled && block.timestamp >= p.endsAt) settled += p.amount;
         }
+        // An amount set aside for a pending unwrap cannot move, so a wallet must not show it as spendable.
+        settled -= _unwraps[account].amount;
     }
 
     /// @inheritdoc IProtectedToken

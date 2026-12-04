@@ -141,7 +141,7 @@ contract UnwrapTest is Test {
         assertEq(u.amount, 400e6);
         assertEq(u.readyAt, block.timestamp + UNWRAP_DELAY);
         assertTrue(bUsdc.isNonceUsed(owner, 1));
-        assertEq(bUsdc.balanceOf(owner), 1000e6); // still settled, only set aside
+        assertEq(bUsdc.balanceOf(owner), 600e6); // the 400 set aside no longer shows as spendable
         assertEq(bUsdc.totalSupply(), 1000e6);
     }
 
@@ -257,7 +257,7 @@ contract UnwrapTest is Test {
         bUsdc.pay(seller, 60e6); // 1000 - 950 = 50 left to spend
         vm.prank(agent);
         bUsdc.pay(seller, 50e6);
-        assertEq(bUsdc.balanceOf(owner), 950e6);
+        assertEq(bUsdc.balanceOf(owner), 0); // 950 set aside, the other 50 paid
 
         vm.warp(block.timestamp + UNWRAP_DELAY);
         vm.prank(owner);
