@@ -74,6 +74,12 @@ contract ProtectedToken is IProtectedToken {
     /// @dev Passkey approval nonces, per owner. One nonce space for payments and unwraps.
     mapping(address owner => mapping(uint256 nonce => bool)) internal _nonceUsed;
 
+    // ---------------------------------------------------------------- passkey-approved payments (#9)
+
+    /// @dev Payments made with a passkey approval. Only the sender's owner can cancel them, not a watcher.
+    // ponytail: kept beside `HeldPayment` instead of in it so the shared struct stays as #8 expects; fold it in later.
+    mapping(uint256 id => bool) internal _passkeyApproved;
+
     /// @param asset_ The asset: zero for native ETH, otherwise an ERC-20.
     /// @param vault_ The vault that holds the asset.
     /// @param registry_ The key registry.
@@ -102,18 +108,30 @@ contract ProtectedToken is IProtectedToken {
 
     /// @inheritdoc IProtectedToken
     function pay(address to, uint256 amount) external returns (uint256 id) {
-        return _pay(to, amount);
+        return _pay(to, amount, false);
     }
 
     /// @inheritdoc IProtectedToken
     function transfer(address to, uint256 amount) external returns (bool) {
-        _pay(to, amount);
+        _pay(to, amount, false);
         return true;
     }
 
     /// @inheritdoc IProtectedToken
-    function payApproved(address, uint256, uint256, uint64, bytes calldata) external pure returns (uint256) {
-        revert NotBuilt(); // ponytail: #9
+    /// @dev The approval names the owner the caller acts for, this token, `to`, `amount`, `nonce` and `deadline`.
+    /// The policy still decides: over the budget it settles to a trusted address and holds to a stranger.
+    function payApproved(address to, uint256 amount, uint256 nonce, uint64 deadline, bytes calldata passkeySig)
+        external
+        returns (uint256 id)
+    {
+        address owner = registry.ownerOfAgentKey(msg.sender);
+        if (owner == address(0)) owner = msg.sender;
+        bytes32 digest = _hashTyped(
+            keccak256(abi.encode(PASSKEY_APPROVAL_TYPEHASH, owner, address(this), to, amount, nonce, deadline))
+        );
+        _usePasskey(owner, digest, nonce, deadline, passkeySig);
+        id = _pay(to, amount, true);
+        _passkeyApproved[id] = true;
     }
 
     // ---------------------------------------------------------------- cancel
@@ -126,7 +144,10 @@ contract ProtectedToken is IProtectedToken {
         if (p.cancelled) revert AlreadyCancelled();
         if (block.timestamp >= p.endsAt) revert HoldEnded();
         // ponytail: no passkey check on the owner's own cancel yet; passkeys come in #9.
-        if (msg.sender != sender && !registry.isWatcher(sender, msg.sender)) revert NotOwnerOrWatcher();
+        // A payment the owner approved with the passkey is exempt from the watcher: only the owner can cancel it.
+        if (msg.sender != sender && (_passkeyApproved[id] || !registry.isWatcher(sender, msg.sender))) {
+            revert NotOwnerOrWatcher();
+        }
         p.cancelled = true;
         // The money comes back; the budget does not. The policy counted it in `spend` and is never told.
         _settled[sender] += p.amount;
@@ -255,7 +276,7 @@ contract ProtectedToken is IProtectedToken {
 
     /// @dev One payment from the owner the caller acts for. An agent key spends its owner's settled balance; any
     /// other caller spends its own. The policy decides and counts it against the budget.
-    function _pay(address to, uint256 amount) internal returns (uint256 id) {
+    function _pay(address to, uint256 amount, bool passkeyApproved) internal returns (uint256 id) {
         address owner = registry.ownerOfAgentKey(msg.sender);
         if (owner == address(0)) owner = msg.sender;
 
@@ -271,7 +292,7 @@ contract ProtectedToken is IProtectedToken {
                 asset: asset,
                 amount: amount,
                 assetOut: address(0),
-                passkeyApproved: false
+                passkeyApproved: passkeyApproved
             })
         );
         if (decision == Decision.Reject) revert Rejected();
