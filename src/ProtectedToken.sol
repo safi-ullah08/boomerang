@@ -87,6 +87,34 @@ contract ProtectedToken is IProtectedToken {
     // ponytail: kept beside `HeldPayment` instead of in it so the shared struct stays as #8 expects; fold it in later.
     mapping(uint256 id => bool) internal _passkeyApproved;
 
+    // ---------------------------------------------------------------- batch cancel (#8)
+
+    /// @dev One `cancelSince` or `cancelTo` call. It covers the sender's payments with an id up to `lastId`, sent at
+    /// or after `since`, to `receiver` (or anyone if zero), and still inside their hold at `at`.
+    struct Marker {
+        uint64 since;
+        uint64 at;
+        uint256 lastId;
+        address receiver;
+        bool byWatcher;
+    }
+
+    // ponytail: every read of a payment checks all its sender's markers, so the list grows with batch-cancel calls
+    // (not payments). Drop markers older than the longest hold if that ever shows up in gas.
+    mapping(address sender => Marker[]) internal _markers;
+    /// @dev Held payments a wallet sent, oldest first. Entries before `_outHead` are resolved: ended, or cancelled and
+    /// refunded.
+    mapping(address sender => uint256[]) internal _outgoing;
+    mapping(address sender => uint256) internal _outHead;
+    /// @dev The refund scan after new markers: where it resumes (zero when no pass is running), how many markers the
+    /// running pass checks against, and how many markers a finished pass has fully applied.
+    mapping(address sender => uint256) internal _scanFrom;
+    mapping(address sender => uint256) internal _passMarkers;
+    mapping(address sender => uint256) internal _markersApplied;
+
+    /// @dev Steps of the refund scan each spend does on its own. `sweep` does more on request.
+    uint256 internal constant AUTO_SWEEP = 25;
+
     /// @param asset_ The asset: zero for native ETH, otherwise an ERC-20.
     /// @param vault_ The vault that holds the asset.
     /// @param registry_ The key registry.
@@ -148,7 +176,7 @@ contract ProtectedToken is IProtectedToken {
         HeldPayment storage p = _payments[id];
         address sender = p.sender;
         if (sender == address(0)) revert UnknownPayment();
-        if (p.cancelled) revert AlreadyCancelled();
+        if (_isCancelled(id)) revert AlreadyCancelled();
         if (block.timestamp >= p.endsAt) revert HoldEnded();
         // ponytail: no passkey check on the owner's own cancel yet; passkeys come in #9.
         // A payment the owner approved with the passkey is exempt from the watcher: only the owner can cancel it.
@@ -162,13 +190,22 @@ contract ProtectedToken is IProtectedToken {
     }
 
     /// @inheritdoc IProtectedToken
-    function cancelSince(address, uint64) external pure {
-        revert NotBuilt(); // ponytail: #8
+    /// @dev Records one marker: the cost is the same for a thousand payments as for one. See SPEC "Cancelling many
+    /// payments at once".
+    function cancelSince(address sender, uint64 since) external {
+        _mark(sender, since, address(0));
+        emit CancelledSince(sender, since, msg.sender);
     }
 
     /// @inheritdoc IProtectedToken
-    function cancelTo(address, address) external pure {
-        revert NotBuilt(); // ponytail: #8
+    function cancelTo(address sender, address receiver) external {
+        _mark(sender, 0, receiver);
+        emit CancelledTo(sender, receiver, msg.sender);
+    }
+
+    /// @inheritdoc IProtectedToken
+    function sweep(address sender, uint256 maxSteps) external {
+        _sweep(sender, maxSteps);
     }
 
     // ---------------------------------------------------------------- swaps
@@ -274,7 +311,13 @@ contract ProtectedToken is IProtectedToken {
         uint256[] storage ids = _incoming[account];
         for (uint256 i; i < ids.length; ++i) {
             HeldPayment storage p = _payments[ids[i]];
-            if (!p.cancelled && block.timestamp >= p.endsAt) settled += p.amount;
+            if (block.timestamp >= p.endsAt && !_isCancelled(ids[i])) settled += p.amount;
+        }
+        // Batch-cancelled payments this wallet sent come back at once, before the sweep makes them spendable.
+        ids = _outgoing[account];
+        for (uint256 i = _outHead[account]; i < ids.length; ++i) {
+            HeldPayment storage p = _payments[ids[i]];
+            if (!p.cancelled && _isCancelled(ids[i])) settled += p.amount;
         }
         // An amount set aside for a pending unwrap cannot move, so a wallet must not show it as spendable.
         settled -= _unwraps[account].amount;
@@ -285,20 +328,21 @@ contract ProtectedToken is IProtectedToken {
         uint256[] storage ids = _incoming[account];
         for (uint256 i; i < ids.length; ++i) {
             HeldPayment storage p = _payments[ids[i]];
-            if (!p.cancelled && block.timestamp < p.endsAt) held += p.amount;
+            if (block.timestamp < p.endsAt && !_isCancelled(ids[i])) held += p.amount;
         }
     }
 
     /// @inheritdoc IProtectedToken
-    function paymentOf(uint256 id) external view returns (HeldPayment memory) {
-        return _payments[id];
+    function paymentOf(uint256 id) external view returns (HeldPayment memory p) {
+        p = _payments[id];
+        p.cancelled = _isCancelled(id);
     }
 
     /// @inheritdoc IProtectedToken
     function statusOf(uint256 id) external view returns (PaymentStatus) {
         HeldPayment storage p = _payments[id];
         if (p.sender == address(0)) return PaymentStatus.None;
-        if (p.cancelled) return PaymentStatus.Cancelled;
+        if (_isCancelled(id)) return PaymentStatus.Cancelled;
         return block.timestamp < p.endsAt ? PaymentStatus.Held : PaymentStatus.Settled;
     }
 
@@ -375,6 +419,7 @@ contract ProtectedToken is IProtectedToken {
             emit PaymentSettled(id, owner, to, amount);
         } else {
             _incoming[to].push(id);
+            _outgoing[owner].push(id);
             emit PaymentHeld(id, owner, to, amount, endsAt);
         }
     }
@@ -386,14 +431,92 @@ contract ProtectedToken is IProtectedToken {
         uint256 i;
         while (i < ids.length) {
             HeldPayment storage p = _payments[ids[i]];
-            if (p.cancelled || block.timestamp >= p.endsAt) {
-                if (!p.cancelled) _settled[account] += p.amount;
+            bool cancelled = _isCancelled(ids[i]);
+            if (cancelled || block.timestamp >= p.endsAt) {
+                if (!cancelled) _settled[account] += p.amount;
                 ids[i] = ids[ids.length - 1];
                 ids.pop();
             } else {
                 ++i;
             }
         }
+
+        _sweep(account, AUTO_SWEEP);
+    }
+
+    /// @dev The sender's side of batch cancel. Two jobs:
+    /// 1. Drop resolved payments from the front of the queue. Payments are queued in the order sent, so this stops
+    ///    at the first one still in hold: about one step per spend, whatever the number in hold.
+    /// 2. After a new marker, scan the payments still in hold and refund the ones it covers, `maxSteps` at a time,
+    ///    resuming where the last scan stopped. Only this grows with the number of payments, and it runs only after
+    ///    a batch cancel.
+    /// `p.cancelled` is only ever set once the money is back with the sender, by `cancel` or here.
+    function _sweep(address sender, uint256 maxSteps) internal {
+        uint256[] storage ids = _outgoing[sender];
+        uint256 n = ids.length;
+        uint256 head = _outHead[sender];
+        bool scanning = _markers[sender].length > _markersApplied[sender];
+        uint256 i = head;
+        if (scanning) {
+            if (_scanFrom[sender] > head) {
+                i = _scanFrom[sender]; // resume the running pass
+            } else {
+                _passMarkers[sender] = _markers[sender].length; // start a pass over every marker made so far
+            }
+        }
+        for (uint256 steps; i < n && steps < maxSteps; ++steps) {
+            uint256 id = ids[i];
+            HeldPayment storage p = _payments[id];
+            if (!p.cancelled && _isCancelled(id)) {
+                p.cancelled = true;
+                _settled[sender] += p.amount;
+                emit PaymentCancelled(id, sender, p.receiver, p.amount, address(this));
+            }
+            bool resolved = p.cancelled || block.timestamp >= p.endsAt;
+            if (resolved && i == head) {
+                ++head;
+            } else if (!scanning) {
+                break; // nothing to refund: the front is still in hold
+            }
+            ++i;
+        }
+        _outHead[sender] = head;
+        if (scanning) {
+            if (i < n) {
+                _scanFrom[sender] = i;
+            } else {
+                // Done. Every payment was checked against the markers counted when this pass began. A marker made
+                // since then starts a new pass on the next sweep.
+                _markersApplied[sender] = _passMarkers[sender];
+                _scanFrom[sender] = 0;
+            }
+        }
+    }
+
+    /// @dev Records a batch-cancel marker for `sender`. Only the sender itself or one of its watchers may.
+    function _mark(address sender, uint64 since, address receiver) internal {
+        bool byWatcher = msg.sender != sender;
+        if (byWatcher && !registry.isWatcher(sender, msg.sender)) revert NotOwnerOrWatcher();
+        _markers[sender].push(
+            Marker({
+                since: since, at: uint64(block.timestamp), lastId: _lastId, receiver: receiver, byWatcher: byWatcher
+            })
+        );
+    }
+
+    /// @dev True if the payment was cancelled on its own, or a batch-cancel marker covers it.
+    function _isCancelled(uint256 id) internal view returns (bool) {
+        HeldPayment storage p = _payments[id];
+        if (p.cancelled) return true;
+        Marker[] storage ms = _markers[p.sender];
+        for (uint256 i; i < ms.length; ++i) {
+            Marker storage m = ms[i];
+            if (
+                id <= m.lastId && p.sentAt >= m.since && p.endsAt > m.at
+                    && (m.receiver == address(0) || m.receiver == p.receiver) && !(m.byWatcher && _passkeyApproved[id])
+            ) return true;
+        }
+        return false;
     }
 
     function _mint(address to, uint256 amount) internal {

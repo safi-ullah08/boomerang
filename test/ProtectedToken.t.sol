@@ -458,10 +458,6 @@ contract ProtectedTokenTest is TokenSetup {
 
     function test_LaterIssuesRevert() public {
         vm.expectRevert(ProtectedToken.NotBuilt.selector);
-        token.cancelSince(owner, 0);
-        vm.expectRevert(ProtectedToken.NotBuilt.selector);
-        token.cancelTo(owner, seller);
-        vm.expectRevert(ProtectedToken.NotBuilt.selector);
         token.swap(address(0), 1);
         vm.expectRevert(ProtectedToken.NotBuilt.selector);
         token.burnForSwap(owner, 1);
