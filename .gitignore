@@ -5,3 +5,5 @@ broadcast/
 .env
 # The demo setup's pending change ids; only needed between its two runs.
 deployments/*-setup.json
+# Local keys for the demo deployer.
+local.env
