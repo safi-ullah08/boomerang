@@ -130,6 +130,10 @@ forge fmt --check
 
 CI runs the same format check, build and tests on every push and pull request (`.github/workflows/test.yml`).
 
+The fork test against the mainnet USDC/WETH pool is skipped unless `MAINNET_RPC_URL` is set.
+
+`src/libraries/` holds math ported from Uniswap v3 under its original licenses (GPL-2.0-or-later and MIT); each file says where it came from.
+
 ## Sponsor integrations (planned)
 
 - **Uniswap:** agent swaps go through a Uniswap v3 pool, with the minimum output set by the protocol, not the agent.
@@ -143,5 +147,6 @@ This project is built with Claude as a coding assistant. Commits made with it ca
 ## Limits
 
 - Testnet only. The contracts are unaudited.
+- Prices come from one Uniswap v3 pool's 30-minute average. A quiet testnet pool gives a thin average that is cheaper to move over several blocks than a busy mainnet pool, so the swap minimum and the USDC budget are only as sound as that pool.
 - A receiver who is not on the owner's trusted list waits out the hold before the money is theirs.
 - Disputes between a buyer and a seller are out of scope. Boomerang handles theft and mistakes, where the owner alone decides.
