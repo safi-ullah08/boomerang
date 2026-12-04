@@ -8,6 +8,10 @@ interface IPriceReference {
     error NotEnoughHistory();
     /// @notice No pool is configured for this pair.
     error NoPool();
+    /// @notice A window of zero seconds would read the spot price.
+    error ZeroWindow();
+    /// @notice The slippage allowance is above 100%.
+    error SlippageTooHigh();
 
     /// @notice The pool's average price over the last `window` seconds.
     /// @param pool The Uniswap v3 pool.
