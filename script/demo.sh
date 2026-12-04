@@ -3,7 +3,7 @@
 #
 #   RPC_URL=... PRIVATE_KEY=0x... [ETHERSCAN_API_KEY=...] script/demo.sh
 #
-# PRIVATE_KEY pays for everything, needs about 0.06 Sepolia ETH, and every demo actor's key is derived from it.
+# PRIVATE_KEY pays for everything, needs about 0.02 Sepolia ETH, and every demo actor's key is derived from it.
 # With ETHERSCAN_API_KEY set, the contracts are verified as they are deployed. Set SKIP_DEPLOY=1 to reuse the
 # deployment in deployments/<chain id>.json (the setup still runs, so use a fresh PRIVATE_KEY).
 set -euo pipefail
@@ -13,7 +13,9 @@ export FOUNDRY_DISABLE_NIGHTLY_WARNING=1
 
 CHAIN=$(cast chain-id --rpc-url "$RPC_URL")
 D="deployments/$CHAIN.json"
-F=(--rpc-url "$RPC_URL" --broadcast --slow -q)
+# Sepolia charges far more for new code and storage than forge's local simulation (about 7x for a deployment), so
+# its gas estimates are scaled up. Only the gas used is paid.
+F=(--rpc-url "$RPC_URL" --broadcast --slow -q --gas-estimate-multiplier 1000)
 
 if [ -z "${SKIP_DEPLOY:-}" ]; then
   echo "== Deploying"
@@ -42,14 +44,25 @@ reason() { # why a call reverts, by name
   data=$(cast call --rpc-url "$RPC_URL" --from "$(cast wallet address "$1")" "${@:2}" 2>&1 | grep -oE '0x[0-9a-fA-F]{8}' | head -1 || true)
   jq -r --arg s "${data#0x}" 'to_entries[] | select(.value == $s) | .key' <<<"$ERRORS" | head -1
 }
-LAST_RECEIPT=""
+LAST_RECEIPT="" LAST_BLOCK=latest
+# A read at the block of the last step. A public RPC spreads calls over servers that can lag a few blocks, so a read
+# of "latest" can come back stale; a server that has not seen the block yet errors, and the read is tried again.
+read_at() {
+  local i out
+  for i in 1 2 3 4 5 6; do
+    out=$(cast call --rpc-url "$RPC_URL" --block "$LAST_BLOCK" "$@" 2>/dev/null) && { cut -d' ' -f1 <<<"$out"; return; }
+    sleep 3
+  done
+  echo "?"
+}
 step() { # label, key, contract, signature, args... : one real transaction, even when it must fail
   local label=$1 pk=$2
   shift 2
   local why out status hash
   why=$(reason "$pk" "$@")
-  out=$(cast send --rpc-url "$RPC_URL" --private-key "$pk" --gas-limit 1500000 --json "$@" 2>/dev/null || true)
+  out=$(cast send --rpc-url "$RPC_URL" --private-key "$pk" --gas-limit 15000000 --json "$@" 2>/dev/null || true)
   LAST_RECEIPT=$out
+  LAST_BLOCK=$(cast to-dec "$(jq -r '.blockNumber // "0x0"' <<<"$out")")
   status=$(jq -r '.status // empty' <<<"$out")
   hash=$(jq -r '.transactionHash // empty' <<<"$out")
   if [ "$status" = "0x1" ]; then
@@ -63,12 +76,12 @@ held_log() { # the last receipt's PaymentHeld event
   jq -c --arg t "$(cast keccak "PaymentHeld(uint256,address,address,uint256,uint64)")" \
     '.logs[] | select(.topics[0] == $t)' <<<"$LAST_RECEIPT"
 }
-bal() { cast call --rpc-url "$RPC_URL" "$1" "balanceOf(address)(uint256)" "$2" | cut -d' ' -f1; }
-held() { cast call --rpc-url "$RPC_URL" "$1" "heldBalanceOf(address)(uint256)" "$2" | cut -d' ' -f1; }
+bal() { read_at "$1" "balanceOf(address)(uint256)" "$2"; }
+held() { read_at "$1" "heldBalanceOf(address)(uint256)" "$2"; }
 eth() { cast call --rpc-url "$RPC_URL" "$PRICE" "valueInUsdc(address,uint256)(uint256)" "0x0000000000000000000000000000000000000000" 1000000000000000000 | cut -d' ' -f1; }
 USD_PER_ETH=$(eth)
 usd() { echo "$1 * 1000000 * 10^18 / $USD_PER_ETH" | bc; } # dollars -> wei of ETH
-budget() { cast call --rpc-url "$RPC_URL" "$POLICY" "remaining(address,address)(uint256)" "$OWNER" "$(addr agent)" | cut -d' ' -f1; }
+budget() { read_at "$POLICY" "remaining(address,address)(uint256)" "$OWNER" "$(addr agent)"; }
 
 echo
 echo "Owner $OWNER, agent $(addr agent), ETH at \$$((USD_PER_ETH / 1000000)) (30-minute average)."
@@ -104,6 +117,7 @@ step "Attacker swaps the owner's bETH into its junk token" "$AGENT_PK" "$BETH" "
 echo
 echo "== The hold ends"
 while [ "$(cast block latest --rpc-url "$RPC_URL" -f timestamp)" -le "$ENDS" ]; do sleep 10; done
+LAST_BLOCK=latest
 STATUS=$(cast call --rpc-url "$RPC_URL" "$BETH" "statusOf(uint256)(uint8)" "$HELD_ID")
 echo "   payment $HELD_ID is now $([ "$STATUS" = 2 ] && echo settled || echo "status $STATUS"), with no transaction"
 echo "   unknown seller: $(bal "$BETH" "$UNKNOWN") wei settled, $(held "$BETH" "$UNKNOWN") held"

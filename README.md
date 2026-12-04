@@ -166,7 +166,7 @@ One command deploys everything to Sepolia, sets up an owner, and plays the demo 
 RPC_URL=<sepolia rpc> PRIVATE_KEY=0x<funded key> ETHERSCAN_API_KEY=<key> script/demo.sh
 ```
 
-- `PRIVATE_KEY` pays for everything and needs about 0.06 Sepolia ETH. The owner, agent, watcher, rule keys, passkey and sellers each get a key derived from it, so nothing secret is written to disk.
+- `PRIVATE_KEY` pays for everything and needs about 0.02 Sepolia ETH. The owner, agent, watcher, rule keys, passkey and sellers each get a key derived from it, so nothing secret is written to disk.
 - `ETHERSCAN_API_KEY` is optional; with it, the contracts are verified as they deploy.
 - The addresses go to `deployments/11155111.json`.
 - For the demo, the loosening delay is one minute and the hold is three minutes. The script waits out both.
@@ -181,17 +181,36 @@ RPC_URL=http://127.0.0.1:8545 PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bac
 
 ### Sepolia deployment
 
-Not deployed yet. After the first run, the addresses from `deployments/11155111.json` go here.
+Deployed with `script/demo.sh`. The addresses are also in [`deployments/11155111.json`](deployments/11155111.json). The contracts are not verified on Etherscan yet.
 
 | Contract | Address |
 |---|---|
-| KeyRegistry | |
-| Policy | |
-| PriceReference | |
-| SwapAdapter | |
-| VaultFactory | |
-| bETH vault and token | |
-| bUSDC vault and token | |
+| KeyRegistry | [`0xeF0DC9562C58831E981Bb76a1867c9BeDB0F8FEA`](https://sepolia.etherscan.io/address/0xeF0DC9562C58831E981Bb76a1867c9BeDB0F8FEA) |
+| Policy | [`0xf7EDD3f21aDC6666d59dc4DF5f9b2A6f19bb0325`](https://sepolia.etherscan.io/address/0xf7EDD3f21aDC6666d59dc4DF5f9b2A6f19bb0325) |
+| PriceReference | [`0x988C38A26783a5E0C68D6c18d0550023f188e856`](https://sepolia.etherscan.io/address/0x988C38A26783a5E0C68D6c18d0550023f188e856) |
+| SwapAdapter | [`0x8aE2eB328897c1622593089204596eC8503886A1`](https://sepolia.etherscan.io/address/0x8aE2eB328897c1622593089204596eC8503886A1) |
+| VaultFactory | [`0xb25ff3326a095F70bA73Ab08Fb346851F982bD61`](https://sepolia.etherscan.io/address/0xb25ff3326a095F70bA73Ab08Fb346851F982bD61) |
+| bETH vault | [`0x353637453b88Ad3b7222aF8b23Aa01cB14462e76`](https://sepolia.etherscan.io/address/0x353637453b88Ad3b7222aF8b23Aa01cB14462e76) |
+| bETH token | [`0x1e1B24C924EB1DBb789e32a73b1F3C91bfE3b7d8`](https://sepolia.etherscan.io/address/0x1e1B24C924EB1DBb789e32a73b1F3C91bfE3b7d8) |
+| bUSDC vault | [`0xFC8A5D612ec9e2aC13B5EC60b04524E3fdb97D53`](https://sepolia.etherscan.io/address/0xFC8A5D612ec9e2aC13B5EC60b04524E3fdb97D53) |
+| bUSDC token | [`0xE84c6c9Fc5140153EdAb473818d21D56d5915928`](https://sepolia.etherscan.io/address/0xE84c6c9Fc5140153EdAb473818d21D56d5915928) |
+| Junk token (for the junk-swap attack) | [`0x127113b162C82bb8fB72358450F2F3B3245142c9`](https://sepolia.etherscan.io/address/0x127113b162C82bb8fB72358450F2F3B3245142c9) |
+
+One run of the demo on this deployment, every step a real transaction:
+
+| Step | Transaction |
+|---|---|
+| Agent pays the trusted seller $20: settles at once | [`0x9298898a…`](https://sepolia.etherscan.io/tx/0x9298898a93ac1da10caaef5063ef181b37b24fa151eff612e256686207c9bb7c) |
+| Agent pays an unknown seller $20: held, settled 3 minutes later | [`0x510d265b…`](https://sepolia.etherscan.io/tx/0x510d265be324a0536759e9b792f6a055c6bed56c6392525392ee1648f3089d67) |
+| Agent swaps $20 of bETH for bUSDC on Uniswap | [`0xdd65168d…`](https://sepolia.etherscan.io/tx/0xdd65168de24234f1388653cb418c32ee36371fbbf58f9ea361bf18ddcb042dae) |
+| Agent pays a new API seller $5 from the discretionary budget | [`0x1cdc2bab…`](https://sepolia.etherscan.io/tx/0x1cdc2bab5f84321d7f08ae58e0820be9d3e02ea0f0dfa2346db42f5e3703d294) |
+| Attacker sends everything: fails, `Rejected` | [`0x5f35fa08…`](https://sepolia.etherscan.io/tx/0x5f35fa08f5b006389065f60131003485fb3c47fc3ef145153fef1b9568cc7611) |
+| Attacker's small payments 1 and 2 go through, held | [`0xcef9efc1…`](https://sepolia.etherscan.io/tx/0xcef9efc16528c932cf85755a498ce8c0f82a6b317311dbbb8a07fc6a82bd0f31) |
+| Attacker's small payment 3: budget used up, `Rejected` | [`0x6c7c8c0f…`](https://sepolia.etherscan.io/tx/0x6c7c8c0fad4f729315c48da767c1b6da318eeddac8e212a37ad1ba906cfcb6b8) |
+| Watcher cancels everything sent to the attacker | [`0x62ea762b…`](https://sepolia.etherscan.io/tx/0x62ea762b7a1898b656dc21f0e16e7b2fe37835f44879594dc463561379e36795) |
+| Attacker adds itself to the trusted list: fails, `NotAuthorised` | [`0xbb8daa81…`](https://sepolia.etherscan.io/tx/0xbb8daa816a920ebbab35f9abebc3cffa7ddbe4cdfec3dfb4ea4991354cf67f59) |
+| Attacker unwraps: fails, `Rejected` | [`0xc098d952…`](https://sepolia.etherscan.io/tx/0xc098d9529aab283dc704179ec83407641ba8e9a749b2e25798536d495270a039) |
+| Attacker swaps into its junk token: fails, `Rejected` | [`0xf3237ea9…`](https://sepolia.etherscan.io/tx/0xf3237ea931c174ef9a24d3237c332d3eafb7b8bc7c76567d6d60362b8e30cf4e) |
 
 `src/libraries/` holds math ported from Uniswap v3 under its original licenses (GPL-2.0-or-later and MIT); each file says where it came from.
 

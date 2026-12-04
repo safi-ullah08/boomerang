@@ -57,11 +57,11 @@ contract Setup is Actors {
 
     function propose() external {
         address owner = addr("owner");
-        uint256 wrapped = ethFor(400e6);
+        uint256 wrapped = ethFor(300e6);
         vm.startBroadcast(deployerPk);
-        payable(owner).transfer(wrapped + 0.01 ether);
-        payable(addr("agent")).transfer(0.03 ether);
-        payable(addr("watcher")).transfer(0.01 ether);
+        payable(owner).transfer(wrapped + 0.003 ether);
+        payable(addr("agent")).transfer(0.005 ether);
+        payable(addr("watcher")).transfer(0.002 ether);
         vm.stopBroadcast();
 
         address[] memory ruleKeys = new address[](3);
