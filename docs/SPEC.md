@@ -58,7 +58,7 @@ The hackathon build covers agent payments only. The same contracts are meant to 
 
 ## Actors and keys
 
-Spending takes one key, anything larger takes the passkey, and changing the rules takes three keys.
+Spending takes one key, anything larger takes the passkey, and changing the rules takes two of the three rule keys.
 
 | Key | Held by | Can | Cannot |
 | --- | --- | --- | --- |
@@ -112,7 +112,7 @@ Two contracts with a hard boundary between them: a vault that never changes and 
 
 **Boundary (proposed, not yet finalized)**
 
-- The policy code only answers yes or no to a transfer or an unwrap.
+- The policy code only answers. It is stateless: its check takes one typed action and returns one of three answers, reject, settle or hold. For an unwrap the answer is yes or no.
 - It can never mint tokens, and it can never make the vault release more than is burned.
 - A policy bug can therefore wrongly block or allow movements of existing tokens, but it cannot create value or empty the vault.
 
@@ -264,7 +264,7 @@ These three actions are where a thief would go next, so each needs more than the
 
 **Rule changes**
 
-- Changing the budget, the trusted list or the hold length needs all three rule keys.
+- Changing the budget, the trusted list or the hold length needs two of the three rule keys. The check is n of m signatures, set to two of three for this build, so one stolen rule key changes nothing and one lost rule key does not lock the owner out.
 - A change that loosens protection waits out a delay and is announced on-chain, so the owner is notified. A change that tightens it applies at once.
 
 **Key replacement (stretch)**
@@ -388,7 +388,7 @@ What changes because of it:
 - The attack: someone creates a token they control, gets a vault for it from the factory, and gets a victim's agent to swap good assets into it. The victim's ETH or USDC goes into a pool the attacker controls, and a worthless token comes back.
 - What a hostile token's own code can do: call back into a vault in the middle of a transaction, lie about balances, take a fee on the way in, refuse transfers so that an unwrap or a cancel fails, freeze the vault's address, or burn all the gas.
 - Who it can hurt: with one vault per asset, the holders of that token, in that token's vault.
-- What stands in the way of the swap: the agent key can only swap into assets on the owner's own list, and adding to that list is a loosening, so it needs all three rule keys, a delay and an on-chain notice.
+- What stands in the way of the swap: the agent key can only swap into assets on the owner's own list, and adding to that list is a loosening, so it needs two of the three rule keys, a delay and an on-chain notice.
 - What each vault must do: update its books before any outside call, lock against a second call while one is in progress, and measure what actually arrived instead of trusting what the token reports. In a swap, the good asset's side finishes its books before the unknown token's code runs.
 - Test: the fuzzer includes a hostile token that tries each of these on every transfer.
 - Not possible in the hackathon build, which holds only ETH and USDC. The answer for a judge: today no hostile token can get in, and opening it up means one isolated vault per asset.
@@ -437,7 +437,7 @@ Two audit points are open, and of the 50 objections raised earlier, 27 are answe
 | --- | --- | --- | --- |
 | 1 | A thief sends many transfers just under the threshold | Answered | The budget is a total over a time window, not a limit per payment |
 | 2 | Limits in token units ignore price swings, and limits in dollars need an oracle | Answered | One budget in USDC, valued at the pool's time-averaged price |
-| 3 | A thief with the key raises the threshold | Answered | Rule changes need all three rule keys. The agent key can change nothing |
+| 3 | A thief with the key raises the threshold | Answered | Rule changes need two of the three rule keys. The agent key can change nothing |
 | 4 | Limits are bypassed by splitting funds across fresh addresses | Answered | The budget counts total outflow whoever receives it, and strangers receive held tokens |
 | 5 | Too low and every payment is slow, too high and it protects nothing | Partly | The owner sets it and the passkey covers anything above. Defaults are not set |
 
