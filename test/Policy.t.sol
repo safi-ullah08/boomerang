@@ -39,8 +39,11 @@ contract PolicyTest is Test {
         price = new MockPriceReference();
         price.setRate(usdc, USDC_RATE);
         price.setRate(address(0), ETH_RATE);
-        factory = new VaultFactory(address(price), new address[](0));
+        // The factory and the policy each need the other's address: predict the policy's, as the deploy script will.
+        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
+        factory = new VaultFactory(address(price), new address[](0), address(reg), predicted);
         policy = new Policy(address(reg), address(price), address(factory));
+        assertEq(address(policy), predicted);
         bUsdc = _token(usdc);
         bEth = _token(address(0));
         _token(noPoolAsset);
@@ -68,8 +71,8 @@ contract PolicyTest is Test {
     function _token(address asset) internal returns (MockProtectedToken t) {
         address vault = factory.create(asset);
         t = new MockProtectedToken(asset, policy);
-        vm.prank(address(factory));
-        Vault(payable(vault)).setToken(address(t));
+        // The factory already bound the real token; point the vault at the mock instead (`token` is slot 0).
+        vm.store(vault, bytes32(0), bytes32(uint256(uint160(address(t)))));
     }
 
     function _sig(uint256 pk, bytes32 hash) internal pure returns (bytes memory) {
