@@ -20,4 +20,7 @@ interface IVaultFactory {
 
     /// @notice True if `vault` was created by this factory.
     function isVault(address vault) external view returns (bool);
+
+    /// @notice The adapters every vault approves, by index. A token swaps through the first.
+    function adapters(uint256 index) external view returns (address);
 }

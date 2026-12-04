@@ -3,6 +3,7 @@ pragma solidity 0.8.39;
 
 import {IProtectedToken} from "./interfaces/IProtectedToken.sol";
 import {IVault} from "./interfaces/IVault.sol";
+import {IVaultFactory} from "./interfaces/IVaultFactory.sol";
 import {IKeyRegistry} from "./interfaces/IKeyRegistry.sol";
 import {IPolicy} from "./interfaces/IPolicy.sol";
 import {
@@ -25,9 +26,6 @@ import {
 /// an explicit settled balance plus the ids of the held payments it received; the ones whose hold has ended count
 /// towards `balanceOf` and are folded into the explicit balance the next time the account spends.
 contract ProtectedToken is IProtectedToken {
-    /// @notice The function belongs to a later issue and is not built yet.
-    error NotBuilt();
-
     /// @dev Gas for reading the asset's symbol and decimals. Capped so an address that burns all the gas it is given
     /// (a precompile, a hostile token) cannot make vault creation run out.
     uint256 internal constant METADATA_GAS = 100_000;
@@ -211,18 +209,44 @@ contract ProtectedToken is IProtectedToken {
     // ---------------------------------------------------------------- swaps
 
     /// @inheritdoc IProtectedToken
-    function swap(address, uint256) external pure returns (uint256) {
-        revert NotBuilt(); // ponytail: #11
+    /// @dev Only the settled balance can be swapped: a held balance is not settled, so it fails here (the one swap of
+    /// a held balance into a stablecoin is not built). The input is burned before the vault is called, and the
+    /// vault reverts the whole call unless the other vault received at least its minimum for this owner.
+    // ponytail: a registered owner swapping from its own account needs the passkey, which this does not take yet;
+    // the agent key (or a plain holder) swaps. Add a passkey variant like `payApproved` when the demo needs it.
+    function swap(address toAsset, uint256 amount) external returns (uint256 amountOut) {
+        address owner = registry.ownerOfAgentKey(msg.sender);
+        if (owner == address(0)) owner = msg.sender;
+
+        _fold(owner);
+        if (_settled[owner] < amount + _unwraps[owner].amount) revert InsufficientSettled();
+        Decision decision = policy.spend(
+            Action({
+                kind: ActionKind.Swap,
+                key: msg.sender,
+                owner: owner,
+                recipient: address(0),
+                asset: asset,
+                amount: amount,
+                assetOut: toAsset,
+                passkeyApproved: false
+            })
+        );
+        if (decision != Decision.Settle) revert Rejected(); // no swap right, pair not approved, or over budget
+
+        _settled[owner] -= amount;
+        totalSupply -= amount;
+        emit Transfer(owner, address(0), amount);
+
+        IVaultFactory factory = IVaultFactory(IVault(vault).factory());
+        // ponytail: one swap adapter, the factory's first.
+        amountOut = IVault(vault).swapOut(factory.adapters(0), factory.vaultOf(toAsset), owner, amount);
+        emit Swapped(owner, toAsset, amount, amountOut);
     }
 
     /// @inheritdoc IProtectedToken
-    function burnForSwap(address, uint256) external pure {
-        revert NotBuilt(); // ponytail: #11
-    }
-
-    /// @inheritdoc IProtectedToken
-    /// @dev Called by the vault's `receiveFor`, after the asset arrived. Credited as settled.
-    // ponytail: #11 decides how a held payment carries its hold through a swap; until then the output is settled.
+    /// @dev Called by the vault's `receiveFor`, after the asset arrived. Credited as settled: only settled balances
+    /// are swapped.
     function mintForSwap(address owner, uint256 amount) external {
         if (msg.sender != vault) revert IVault.NotVault();
         _mint(owner, amount);

@@ -62,8 +62,6 @@ interface IProtectedToken {
     error ApprovalUsed();
     /// @notice The approval's deadline has passed.
     error ApprovalExpired();
-    /// @notice The swap pair is not approved.
-    error PairNotApproved();
     /// @notice An unwrap is already pending for this account.
     error UnwrapPending();
     /// @notice No unwrap is pending for this account.
@@ -123,9 +121,6 @@ interface IProtectedToken {
     /// @param amount The amount of this token to swap.
     /// @return amountOut The amount of the other protected token issued.
     function swap(address toAsset, uint256 amount) external returns (uint256 amountOut);
-
-    /// @notice Burn `amount` of `owner`'s balance for an outgoing swap. Called by this token's vault.
-    function burnForSwap(address owner, uint256 amount) external;
 
     /// @notice Credit `amount` to `owner` for an incoming swap. Called by this token's vault.
     function mintForSwap(address owner, uint256 amount) external;

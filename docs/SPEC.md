@@ -257,6 +257,13 @@ All four steps happen in one transaction. If any step fails, nothing changes.
 - Settled tokens can be swapped into any approved pair. Held tokens can be swapped once, in place, only into a stablecoin from a list fixed by the protocol, and the result stays held.
 - A swap is not an exit. Sending the output to anyone still meets the budget, the hold and the passkey.
 
+**In this build**
+
+- The swap counts against the agent key's budget, valued in USDC like a payment.
+- The adapter trades on the pool the price reference has registered for the pair, the same pool the minimum is read from, through Uniswap's router. Native ETH is wrapped to WETH for the pool and unwrapped on the way back.
+- Holds cannot yet be swapped: a swap takes only the settled balance.
+- A registered owner swapping from its own wallet would need the passkey, which the swap does not take yet. The agent key swaps.
+
 **Why it matters**
 
 - Reversible-token designs cannot be used with pools, because a pool assumes every transfer is instant and final. Here the pool only ever sees ordinary assets.
@@ -385,7 +392,7 @@ This replaces the single shared vault described under Components. The earlier se
 What changes because of it:
 
 - A swap now leaves one vault and lands in another. The round-trip rule becomes: what leaves the first vault must arrive in the second, in the same transaction, credited to the same owner, or everything reverts. Rule 1 holds per vault.
-- Something small has to coordinate the two vaults during a swap. It is not designed.
+- Coordinating the two vaults: the sending vault does it. It hands the asset to the adapter, then asks the receiving vault to measure what arrived and credit the owner, and checks that amount against the minimum.
 - A held payment swapped to a stablecoin must carry its hold, its cancel right and its end time into the other vault.
 
 **Potential attack vector: a hostile token**
