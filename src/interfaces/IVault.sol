@@ -58,6 +58,9 @@ interface IVault {
     /// @return received The amount that arrived.
     function receiveFor(address owner) external returns (uint256 received);
 
+    /// @notice The factory that created this vault.
+    function factory() external view returns (address);
+
     /// @notice The asset this vault holds. Zero for native ETH.
     function asset() external view returns (address);
 

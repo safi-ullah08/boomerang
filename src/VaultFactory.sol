@@ -22,17 +22,17 @@ contract VaultFactory is IVaultFactory {
     /// @inheritdoc IVaultFactory
     mapping(address vault => bool) public isVault;
 
-    /// @dev The adapters every vault approves.
-    address[] internal _adapters;
+    /// @inheritdoc IVaultFactory
+    address[] public adapters;
 
     /// @param priceReference_ The price reference for swap minimums.
-    /// @param adapters The adapters approved in every vault. Fixed from here on.
+    /// @param adapters_ The adapters approved in every vault. Fixed from here on.
     /// @param registry_ The key registry for every protected token.
     /// @param policy_ The policy for every protected token.
     // ponytail: adapters are fixed for good; a new adapter means a new factory.
-    constructor(address priceReference_, address[] memory adapters, address registry_, address policy_) {
+    constructor(address priceReference_, address[] memory adapters_, address registry_, address policy_) {
         priceReference = priceReference_;
-        _adapters = adapters;
+        adapters = adapters_;
         registry = registry_;
         policy = policy_;
     }
@@ -40,7 +40,7 @@ contract VaultFactory is IVaultFactory {
     /// @inheritdoc IVaultFactory
     function create(address asset) external returns (address vault) {
         if (vaultOf[asset] != address(0)) revert VaultExists();
-        Vault v = new Vault(asset, priceReference, _adapters);
+        Vault v = new Vault(asset, priceReference, adapters);
         vault = address(v);
         vaultOf[asset] = vault;
         isVault[vault] = true;
