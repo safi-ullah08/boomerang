@@ -2,7 +2,7 @@
 pragma solidity 0.8.39;
 
 /// @notice The role a key holds for one owner.
-/// @dev The passkey is a P-256 public key, not an address, so `roleOf` never returns `Passkey`.
+/// @dev The passkey is a public key, not an address, so `roleOf` never returns `Passkey`.
 /// It is listed so signatures and events can name every role.
 enum KeyRole {
     None,
@@ -129,7 +129,9 @@ struct PendingUnwrap {
     uint64 readyAt;
 }
 
-/// @notice A passkey's public key on the P-256 curve.
+/// @notice A passkey's public key.
+/// @dev In this build an ordinary secp256k1 key stands in for the passkey, so these are its coordinates. A real
+/// passkey is a P-256 key with the same shape.
 struct PasskeyPublicKey {
     uint256 x;
     uint256 y;

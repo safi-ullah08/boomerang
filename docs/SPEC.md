@@ -355,7 +355,7 @@ Fourteen points are still undecided. The first seven change the contract design,
 
 - [ ] **Where the agent's money sits.** Either the agent holds its own allowance of protected tokens, or it has a spending right over the owner's balance.
 - [ ] **Who can cancel a held payment.** Decided: the owner, plus any watcher the owner appoints. Still open: whether the owner cancels with the passkey alone or also with a rule key.
-- [x] **Passkey checks on-chain.** Decided. Passkeys sign with the P-256 curve, which a chain can verify cheaply only if it has the P-256 verifier at address `0x100` (EIP-7951). Where the chain has it, the owner's passkey is checked there. Where it does not, an ordinary secp256k1 key held by the owner stands in for the passkey, with the same message and the same checks. Hedera testnet returned nothing from a call to `0x100`, so the Hedera deployment uses the stand-in key.
+- [x] **Passkey checks on-chain.** Decided: this build uses the fallback, an ordinary second key standing in for the passkey. It runs on any EVM chain. P-256 verification needs the Osaka EVM, and the `verifyPasskey` interface is kept so the real check can replace it later.
 - [ ] **Hold length and budget defaults.** Decided: the hold is twelve hours by default, shortened on screen for the demo. The budget amount and window are not set.
 - [ ] **One budget or one per asset.** Decided: one budget counted in USDC, priced from the pool's time-averaged price over about 30 minutes. A quiet testnet pool gives a thin average, so say so in the demo.
 - [ ] **Limits on swapping.** A hijacked agent can swap back and forth and lose value to fees and bad prices, even inside the slippage cap. Decide whether swaps count against the budget or get their own daily cap.

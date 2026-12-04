@@ -26,6 +26,8 @@ interface IKeyRegistry {
     event KeyReplacementProposed(
         uint256 indexed id, address indexed owner, address oldKey, address newKey, uint64 readyAt
     );
+    /// @notice A rule key was replaced after its delay.
+    event RuleKeyReplaced(address indexed owner, address oldKey, address newKey);
 
     /// @notice The owner is already registered.
     error AlreadyRegistered();
@@ -47,9 +49,15 @@ interface IKeyRegistry {
     error ChangeAlreadyExecuted();
     /// @notice No pending change has this id.
     error UnknownChange();
+    /// @notice The key is zero, repeated, or already holds another role for this owner.
+    error InvalidKey();
+    /// @notice The change does not match the proposed hash, or does not name the change's owner.
+    error ChangeMismatch();
+    /// @notice The change's delay has passed, so it can no longer be vetoed.
+    error VetoPeriodOver();
 
     /// @notice Register the caller as an owner with a passkey and rule keys.
-    /// @param passkey The owner's P-256 public key.
+    /// @param passkey The owner's passkey public key. In this build, a secp256k1 key stands in (see `PasskeyPublicKey`).
     /// @param ruleKeys The owner's rule keys. Their count is `ruleKeyCount()`.
     function register(PasskeyPublicKey calldata passkey, address[] calldata ruleKeys) external;
 
@@ -74,6 +82,9 @@ interface IKeyRegistry {
     function removeWatcher(address owner, address watcher, bytes[] calldata ruleSignatures) external;
 
     /// @notice Propose a change that weakens protection. It waits out the delay and is announced on-chain.
+    /// @dev Every change is `abi.encode(target, data)`. On `execute` the registry calls `target` with `data`, and
+    /// the first argument in `data` must be `owner`. A target trusts such calls because only the registry makes
+    /// them, and only after the rule keys signed and the delay passed.
     /// @param owner The owner the change applies to.
     /// @param change The encoded change.
     /// @param ruleSignatures Rule key signatures over the change.
@@ -121,6 +132,14 @@ interface IKeyRegistry {
 
     /// @notice A pending change by id.
     function pendingChange(uint256 id) external view returns (PendingChange memory);
+
+    /// @notice The owner's next signature nonce. Every signed registry action uses one.
+    function nonceOf(address owner) external view returns (uint256);
+
+    /// @notice The EIP-712 hash rule keys (or, for a key replacement, the passkey) sign for `change` at the
+    /// owner's current nonce.
+    /// @dev Immediate actions use the same shape: `abi.encode(registry, abi.encodeWithSelector(sel, owner, ...))`.
+    function changeDigest(address owner, bytes calldata change) external view returns (bytes32);
 
     /// @notice How many rule keys must sign a rule change. Two in this build.
     function ruleKeyThreshold() external view returns (uint256);
