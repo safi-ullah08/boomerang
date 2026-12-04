@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity 0.8.39;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, Vm} from "forge-std/Test.sol";
 import {stdError} from "forge-std/StdError.sol";
 import {Vault} from "../src/Vault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
@@ -182,6 +182,13 @@ contract MockAdapter {
     receive() external payable {}
 }
 
+/// @dev Overwrites the vault's `token` (storage slot 0) with a mock. The factory binds the real protected token,
+/// which leaves unwrap and swap to #7 and #11; the vault tests need both now.
+function _bindMock(Vault vault, address token) {
+    Vm(address(uint160(uint256(keccak256("hevm cheat code")))))
+        .store(address(vault), bytes32(0), bytes32(uint256(uint160(token))));
+}
+
 // ---------------------------------------------------------------- unit tests
 
 abstract contract VaultSetup is Test {
@@ -207,7 +214,7 @@ abstract contract VaultSetup is Test {
         priceRef = new MockPriceReference();
         address[] memory adapters = new address[](1);
         adapters[0] = address(adapter);
-        factory = new VaultFactory(address(priceRef), adapters);
+        factory = new VaultFactory(address(priceRef), adapters, address(0), address(0));
         (wethVault, bWeth) = _create(address(weth));
         (usdcVault, bUsdc) = _create(address(usdc));
         (ethVault, bEth) = _create(address(0));
@@ -215,12 +222,12 @@ abstract contract VaultSetup is Test {
 
     // ---------------------------------------------------------------- helpers
 
-    /// @dev Creates the vault, then binds a mock protected token the way the factory will once #5 lands.
+    /// @dev Creates the vault, then swaps the factory's protected token for a mock, so these tests reach unwrap and
+    /// swap before the real token has them (#7, #11).
     function _create(address asset) internal returns (Vault vault, MockProtectedToken token) {
         vault = Vault(payable(factory.create(asset)));
         token = new MockProtectedToken(address(vault));
-        vm.prank(address(factory));
-        vault.setToken(address(token));
+        _bindMock(vault, address(token));
     }
 
     function _wrap(address who, uint256 amount) internal returns (uint256 minted) {
@@ -539,11 +546,10 @@ contract VaultHostileTokenTest is Test {
 
     function setUp() public {
         bad = new HostileToken();
-        factory = new VaultFactory(address(0), new address[](0));
+        factory = new VaultFactory(address(0), new address[](0), address(0), address(0));
         vault = Vault(payable(factory.create(address(bad))));
         token = new MockProtectedToken(address(vault));
-        vm.prank(address(factory));
-        vault.setToken(address(token));
+        _bindMock(vault, address(token));
         bad.mint(alice, 100e18);
         vm.prank(alice);
         bad.approve(address(vault), type(uint256).max);
