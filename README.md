@@ -158,6 +158,41 @@ CI runs the same format check, build and tests on every push and pull request (`
 
 The fork test against the mainnet USDC/WETH pool is skipped unless `MAINNET_RPC_URL` is set.
 
+### Deploy and run the demo
+
+One command deploys everything to Sepolia, sets up an owner, and plays the demo as real transactions. Each step prints what was tried, whether it worked or why it failed, and its transaction hash. Failed attacks are sent anyway, so they appear on the explorer as reverted transactions.
+
+```sh
+RPC_URL=<sepolia rpc> PRIVATE_KEY=0x<funded key> ETHERSCAN_API_KEY=<key> script/demo.sh
+```
+
+- `PRIVATE_KEY` pays for everything and needs about 0.06 Sepolia ETH. The owner, agent, watcher, rule keys, passkey and sellers each get a key derived from it, so nothing secret is written to disk.
+- `ETHERSCAN_API_KEY` is optional; with it, the contracts are verified as they deploy.
+- The addresses go to `deployments/11155111.json`.
+- For the demo, the loosening delay is one minute and the hold is three minutes. The script waits out both.
+- The swap and the dollar budget use the Uniswap v3 USDC/WETH 0.05% pool on Sepolia. Its price is not the real ETH price.
+
+To rehearse without spending anything, fork Sepolia locally and use anvil's first key:
+
+```sh
+anvil --fork-url <sepolia rpc> --block-time 3
+RPC_URL=http://127.0.0.1:8545 PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 script/demo.sh
+```
+
+### Sepolia deployment
+
+Not deployed yet. After the first run, the addresses from `deployments/11155111.json` go here.
+
+| Contract | Address |
+|---|---|
+| KeyRegistry | |
+| Policy | |
+| PriceReference | |
+| SwapAdapter | |
+| VaultFactory | |
+| bETH vault and token | |
+| bUSDC vault and token | |
+
 `src/libraries/` holds math ported from Uniswap v3 under its original licenses (GPL-2.0-or-later and MIT); each file says where it came from.
 
 ## Sponsor integrations (planned)
