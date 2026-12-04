@@ -114,6 +114,10 @@ interface IProtectedToken {
     /// @notice Cancel every held payment `sender` sent to `receiver` that is still inside its hold.
     function cancelTo(address sender, address receiver) external;
 
+    /// @notice Make batch-cancelled refunds spendable for `sender`, up to `maxSteps` payments. Anyone can call it.
+    /// @dev Each spend already does a few steps on its own. A sender with many payments in hold can be swept here.
+    function sweep(address sender, uint256 maxSteps) external;
+
     /// @notice Swap a settled balance for another protected token, issued to the same owner.
     /// @param toAsset The underlying asset to swap into.
     /// @param amount The amount of this token to swap.
