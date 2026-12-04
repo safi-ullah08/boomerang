@@ -313,7 +313,9 @@ contract SystemHandler is Test {
         which %= 4;
         if (which == 0) {
             (ProtectedToken held, uint256 id) = heldAt(arg);
-            if (id != 0) try held.cancel(id) {} catch {}
+            if (id != 0) {
+                try held.cancel(id) {} catch {}
+            }
         } else if (which == 1) {
             try t.cancelTo(owner, _receiver(arg)) {} catch {}
         } else if (which == 2) {
