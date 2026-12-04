@@ -36,7 +36,7 @@ The hackathon build covers agent payments only. The same contracts are meant to 
 
 **Must build**
 
-- Wrap and unwrap two assets, 1:1, with one swap route between them that never leaves the vault.
+- Wrap and unwrap any asset 1:1 into its b-token (ETH to bETH, WETH to bWETH, USDC to bUSDC, any ERC-20), with swaps that never leave the vaults between pairs that have a registered price pool.
 - A spending budget for the agent, counted over a time window.
 - A trusted list of addresses, set by the owner.
 - A hold on payments to strangers, which the owner can cancel.
@@ -124,7 +124,7 @@ This is the answer to "why is your shared vault safer than my own wallet".
 - **The vault:** small and never changed, so there is very little in it to get wrong. The target is a few hundred lines, formally verified.
 - **The policy:** it can only say yes or no and cannot move funds. A bad policy switches protection off. A thief would still need the owner's key.
 - **Upgrades:** they wait out a delay, so an owner can leave before one takes effect.
-- **A deposit cap:** total deposits are capped at launch and the cap is raised as confidence grows. This is the one measure that limits the damage from a vault bug.
+- **No deposit cap in this build.** Decided: vaults take any amount. Each asset has its own vault, so a bug or a bad token is limited to that vault's holders.
 - **A bug bounty:** sized to the funds at risk.
 - **What is left, stated plainly:** a bug in the vault itself would affect every holder. That is true of every protocol that pools funds, and it cannot be removed, only shrunk.
 
@@ -187,7 +187,7 @@ A watcher answers the case where a theft happens while the owner is asleep or tr
 
 **Which assets can be protected**
 
-- Only ETH and USDC, fixed at deployment. Nothing else can be wrapped in this build.
+- Any asset can be wrapped. Anyone can create the vault for a new asset from the factory. Swaps work only between pairs with a registered price pool.
 - Why: a token that charges a fee on transfer, or changes its balance by itself, breaks the one-to-one backing. A deposit of 100 could arrive as 98 while 100 protected tokens are issued.
 
 **What ordinary wallets see**
@@ -375,7 +375,7 @@ This replaces the single shared vault described under Components. The earlier se
 - Inside a vault nothing changes. A payment is still a ledger entry, so hold and cancel work as designed.
 - Vaults come from a factory with fixed code, one per token. Nobody can supply their own vault logic, and there is exactly one vault for each token, at an address anyone can look up.
 - Why: isolation instead of a gatekeeper. Anyone can wrap any token, and a bad or frozen token can only hurt the people who chose to hold it. It also limits an issuer freeze to that asset's vault.
-- For the hackathon: two vaults, ETH and USDC, fixed at deployment.
+- For the hackathon: anyone can create a vault for any asset, with no cap. Native ETH (bETH) and WETH (bWETH) are separate vaults.
 
 What changes because of it:
 
@@ -391,7 +391,7 @@ What changes because of it:
 - What stands in the way of the swap: the agent key can only swap into assets on the owner's own list, and adding to that list is a loosening, so it needs two of the three rule keys, a delay and an on-chain notice.
 - What each vault must do: update its books before any outside call, lock against a second call while one is in progress, and measure what actually arrived instead of trusting what the token reports. In a swap, the good asset's side finishes its books before the unknown token's code runs.
 - Test: the fuzzer includes a hostile token that tries each of these on every transfer.
-- Not possible in the hackathon build, which holds only ETH and USDC. The answer for a judge: today no hostile token can get in, and opening it up means one isolated vault per asset.
+- Possible in the hackathon build, since anyone can create a vault for any token. The answer for a judge: a hostile token only gets its own isolated vault, and only the people who chose to wrap it are exposed.
 
 **Future work: payment channels**
 
@@ -457,7 +457,7 @@ Two audit points are open, and of the 50 objections raised earlier, 27 are answe
 | --- | --- | --- | --- |
 | 11 | A thief unwraps to the plain asset and leaves | Answered | Unwrapping needs the owner's passkey and works only on settled tokens |
 | 12 | A guarded unwrap traps the owner in a market crash | Answered | The owner can swap to a stablecoin inside the vault at once, including tokens still in a hold |
-| 13 | The vault holds all the real assets, making it one huge target | Partly | The vault is minimal, fixed and meant to be formally verified, and a deposit cap at launch limits the damage. The concentration itself remains |
+| 13 | The vault holds all the real assets, making it one huge target | Partly | One vault per asset, each minimal, fixed and meant to be formally verified. A bug or bad token is limited to that asset's vault. There is no deposit cap in this build |
 | 14 | A bug in the vault loses everyone's funds at once | Partly | Same as 13. The swap adapter adds new surface |
 
 **Cancelling and disputes**
@@ -552,7 +552,7 @@ Sixteen cases were raised. Eleven are answered, four are partly answered and one
 | 13 | Unwanted held payments are sent to someone as spam, then cancelled | Accepted | No funds are at risk. Left as a known nuisance, and nothing is built for it |
 | 14 | A merchant's refund arrives from a stranger address, so it lands held | Partly | It only delays when the owner can re-spend it |
 | 15 | A rule change or policy upgrade lands in the middle of a hold | Answered | A payment keeps the terms it was sent under |
-| 16 | Tokens that charge a fee on transfer, or change balance on their own, break the 1:1 accounting | Answered | Only ETH and USDC can be wrapped, fixed at deployment |
+| 16 | Tokens that charge a fee on transfer, or change balance on their own, break the 1:1 accounting | Partly | The vault measures what actually arrives and never credits more than it received, so a fee-charging token is credited less. A token that changes balances on its own can still break its own vault, and only that vault |
 
 **Pinned: governance and disputes, to revisit**
 

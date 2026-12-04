@@ -52,7 +52,6 @@ contract MockERC20 {
 }
 
 /// @dev A token that attacks the vault holding it: re-enters, lies about balances, takes a fee or returns false.
-/// Test fixture only; the build wraps nothing but WETH and USDC.
 contract HostileToken is MockERC20 {
     enum Mode {
         None,
@@ -106,8 +105,8 @@ contract MockProtectedToken {
         vault = IVault(vault_);
     }
 
-    function wrap(uint256 amount) external returns (uint256 minted) {
-        minted = vault.mint(msg.sender, amount);
+    function wrap(uint256 amount) external payable returns (uint256 minted) {
+        minted = vault.mint{value: msg.value}(msg.sender, amount);
         balanceOf[msg.sender] += minted;
         totalSupply += minted;
     }
@@ -162,30 +161,41 @@ contract MockAdapter {
     {
         if (mode == Mode.Reenter) IVault(msg.sender).burn(to, amountIn);
         if (mode == Mode.Keep) return type(uint256).max;
-        require(MockERC20(assetIn).transfer(POOL, amountIn));
+        if (assetIn == address(0)) {
+            (bool sent,) = POOL.call{value: amountIn}("");
+            require(sent);
+        } else {
+            require(MockERC20(assetIn).transfer(POOL, amountIn));
+        }
         uint256 out = amountIn * PRICE;
         if (mode == Mode.Short) out = out * 98 / 100;
-        MockERC20(assetOut).mint(to, out);
+        if (assetOut == address(0)) {
+            (bool paid,) = to.call{value: out}(""); // the test funds the adapter with ETH first
+            require(paid);
+        } else {
+            MockERC20(assetOut).mint(to, out);
+        }
         if (mode == Mode.CreditOther) IVault(to).receiveFor(address(0xBAD));
         return type(uint256).max; // lies; the vault ignores it
     }
+
+    receive() external payable {}
 }
 
 // ---------------------------------------------------------------- unit tests
 
 abstract contract VaultSetup is Test {
-    uint256 constant WETH_CAP = 1_000e18;
-    uint256 constant USDC_CAP = 10_000_000e18;
-
     MockERC20 weth;
     MockERC20 usdc;
     MockAdapter adapter;
     MockPriceReference priceRef;
     VaultFactory factory;
-    Vault ethVault;
+    Vault wethVault;
     Vault usdcVault;
-    MockProtectedToken bEth;
+    Vault ethVault; // native ETH, asset zero
+    MockProtectedToken bWeth;
     MockProtectedToken bUsdc;
+    MockProtectedToken bEth;
 
     address alice = makeAddr("alice");
     address bob = makeAddr("bob");
@@ -197,16 +207,17 @@ abstract contract VaultSetup is Test {
         priceRef = new MockPriceReference();
         address[] memory adapters = new address[](1);
         adapters[0] = address(adapter);
-        factory = new VaultFactory(address(weth), address(usdc), WETH_CAP, USDC_CAP, address(priceRef), adapters);
-        (ethVault, bEth) = _bind(address(weth));
-        (usdcVault, bUsdc) = _bind(address(usdc));
+        factory = new VaultFactory(address(priceRef), adapters);
+        (wethVault, bWeth) = _create(address(weth));
+        (usdcVault, bUsdc) = _create(address(usdc));
+        (ethVault, bEth) = _create(address(0));
     }
 
     // ---------------------------------------------------------------- helpers
 
-    /// @dev Binds a mock protected token the way the factory will once #5 lands.
-    function _bind(address asset) internal returns (Vault vault, MockProtectedToken token) {
-        vault = Vault(factory.vaultOf(asset));
+    /// @dev Creates the vault, then binds a mock protected token the way the factory will once #5 lands.
+    function _create(address asset) internal returns (Vault vault, MockProtectedToken token) {
+        vault = Vault(payable(factory.create(asset)));
         token = new MockProtectedToken(address(vault));
         vm.prank(address(factory));
         vault.setToken(address(token));
@@ -215,15 +226,17 @@ abstract contract VaultSetup is Test {
     function _wrap(address who, uint256 amount) internal returns (uint256 minted) {
         weth.mint(who, amount);
         vm.startPrank(who);
-        weth.approve(address(ethVault), amount);
-        minted = bEth.wrap(amount);
+        weth.approve(address(wethVault), amount);
+        minted = bWeth.wrap(amount);
         vm.stopPrank();
     }
 
     /// @dev Invariant 1 for one vault: protected supply == reserves == asset held.
     function _assertBacked(Vault vault, MockProtectedToken token) internal view {
         assertEq(token.totalSupply(), vault.reserves(), "supply != reserves");
-        assertEq(MockERC20(vault.asset()).balanceOf(address(vault)), vault.reserves(), "held != reserves");
+        address asset = vault.asset();
+        uint256 held = asset == address(0) ? address(vault).balance : MockERC20(asset).balanceOf(address(vault));
+        assertEq(held, vault.reserves(), "held != reserves");
     }
 }
 
@@ -231,19 +244,18 @@ contract VaultTest is VaultSetup {
     // ---------------------------------------------------------------- setup and binding
 
     function test_Setup_FixedAtDeployment() public view {
-        assertEq(ethVault.factory(), address(factory));
-        assertEq(ethVault.asset(), address(weth));
-        assertEq(ethVault.depositCap(), WETH_CAP);
-        assertEq(address(ethVault.priceReference()), address(priceRef));
-        assertEq(ethVault.token(), address(bEth));
-        assertTrue(ethVault.isAdapter(address(adapter)));
-        assertFalse(ethVault.isAdapter(address(this)));
+        assertEq(wethVault.factory(), address(factory));
+        assertEq(wethVault.asset(), address(weth));
+        assertEq(address(wethVault.priceReference()), address(priceRef));
+        assertEq(wethVault.token(), address(bWeth));
+        assertTrue(wethVault.isAdapter(address(adapter)));
+        assertFalse(wethVault.isAdapter(address(this)));
         assertEq(usdcVault.asset(), address(usdc));
-        assertEq(usdcVault.depositCap(), USDC_CAP);
+        assertEq(ethVault.asset(), address(0));
     }
 
     function test_SetToken_RevertsWhenNotFactory() public {
-        Vault fresh = new Vault(address(weth), 1, address(priceRef), new address[](0));
+        Vault fresh = new Vault(address(weth), address(priceRef), new address[](0));
         vm.prank(alice);
         vm.expectRevert(IVault.NotFactory.selector);
         fresh.setToken(alice);
@@ -252,7 +264,7 @@ contract VaultTest is VaultSetup {
     function test_SetToken_RevertsWhenAlreadySet() public {
         vm.prank(address(factory));
         vm.expectRevert(IVault.TokenAlreadySet.selector);
-        ethVault.setToken(alice);
+        wethVault.setToken(alice);
     }
 
     // ---------------------------------------------------------------- mint
@@ -260,93 +272,78 @@ contract VaultTest is VaultSetup {
     function test_Mint_TakesAssetAndMintsSameAmount() public {
         weth.mint(alice, 5e18);
         vm.startPrank(alice);
-        weth.approve(address(ethVault), 5e18);
-        vm.expectEmit(address(ethVault));
+        weth.approve(address(wethVault), 5e18);
+        vm.expectEmit(address(wethVault));
         emit IVault.Minted(alice, 5e18);
-        assertEq(bEth.wrap(5e18), 5e18);
+        assertEq(bWeth.wrap(5e18), 5e18);
         vm.stopPrank();
-        assertEq(bEth.balanceOf(alice), 5e18);
+        assertEq(bWeth.balanceOf(alice), 5e18);
         assertEq(weth.balanceOf(alice), 0);
-        _assertBacked(ethVault, bEth);
+        _assertBacked(wethVault, bWeth);
     }
 
     function test_Mint_RevertsWhenNotToken() public {
         weth.mint(alice, 1e18);
         vm.startPrank(alice);
-        weth.approve(address(ethVault), 1e18);
+        weth.approve(address(wethVault), 1e18);
         vm.expectRevert(IVault.NotToken.selector);
-        ethVault.mint(alice, 1e18);
+        wethVault.mint(alice, 1e18);
         vm.stopPrank();
     }
 
     /// @dev Invariant 9: nothing but the vault's own token, the policy included, can mint or burn.
     function testFuzz_OnlyTokenCanMintOrBurn(address caller) public {
-        vm.assume(caller != address(bEth));
+        vm.assume(caller != address(bWeth));
         vm.startPrank(caller);
         vm.expectRevert(IVault.NotToken.selector);
-        ethVault.mint(alice, 1);
+        wethVault.mint(alice, 1);
         vm.expectRevert(IVault.NotToken.selector);
-        ethVault.burn(alice, 0);
+        wethVault.burn(alice, 0);
         vm.expectRevert(IVault.NotToken.selector);
-        ethVault.swapOut(address(adapter), address(usdcVault), alice, 0);
+        wethVault.swapOut(address(adapter), address(usdcVault), alice, 0);
         vm.stopPrank();
     }
 
-    function test_Mint_UpToCap() public {
-        _wrap(alice, WETH_CAP);
-        assertEq(ethVault.reserves(), WETH_CAP);
-    }
-
-    function test_Mint_RevertsOverCap() public {
-        _wrap(alice, WETH_CAP - 1);
-        weth.mint(bob, 2);
-        vm.startPrank(bob);
-        weth.approve(address(ethVault), 2);
-        vm.expectRevert(IVault.OverDepositCap.selector);
-        bEth.wrap(2);
-        vm.stopPrank();
-    }
-
-    function test_Mint_RevertsWithNativeEth() public {
-        vm.deal(address(bEth), 1);
-        vm.prank(address(bEth));
+    function test_Mint_Erc20VaultRefusesEth() public {
+        vm.deal(address(bWeth), 1);
+        vm.prank(address(bWeth));
         vm.expectRevert(IVault.TransferFailed.selector);
-        ethVault.mint{value: 1}(alice, 0);
+        wethVault.mint{value: 1}(alice, 0);
     }
 
     function test_Mint_RevertsWithoutAllowance() public {
         weth.mint(alice, 1e18);
         vm.prank(alice);
         vm.expectRevert(stdError.arithmeticError);
-        bEth.wrap(1e18);
+        bWeth.wrap(1e18);
     }
 
     // ---------------------------------------------------------------- burn
 
     function test_Burn_ReleasesSameAmount() public {
         _wrap(alice, 5e18);
-        vm.expectEmit(address(ethVault));
+        vm.expectEmit(address(wethVault));
         emit IVault.Burned(alice, 2e18);
         vm.prank(alice);
-        bEth.unwrap(2e18);
+        bWeth.unwrap(2e18);
         assertEq(weth.balanceOf(alice), 2e18);
-        assertEq(bEth.balanceOf(alice), 3e18);
-        _assertBacked(ethVault, bEth);
+        assertEq(bWeth.balanceOf(alice), 3e18);
+        _assertBacked(wethVault, bWeth);
     }
 
     function test_Burn_RevertsWhenNotToken() public {
         _wrap(alice, 1e18);
         vm.prank(alice);
         vm.expectRevert(IVault.NotToken.selector);
-        ethVault.burn(alice, 1e18);
+        wethVault.burn(alice, 1e18);
     }
 
     function test_Burn_NeverReleasesMoreThanReserves() public {
         _wrap(alice, 1e18);
-        weth.mint(address(ethVault), 10e18); // a donation does not count as reserves
-        vm.prank(address(bEth));
+        weth.mint(address(wethVault), 10e18); // a donation does not count as reserves
+        vm.prank(address(bWeth));
         vm.expectRevert(stdError.arithmeticError);
-        ethVault.burn(alice, 1e18 + 1);
+        wethVault.burn(alice, 1e18 + 1);
     }
 
     // ---------------------------------------------------------------- swapOut and receiveFor
@@ -355,17 +352,17 @@ contract VaultTest is VaultSetup {
         _wrap(alice, 2e18);
         vm.expectEmit(address(usdcVault));
         emit IVault.Received(alice, 1e18 * PRICE);
-        vm.expectEmit(address(ethVault));
+        vm.expectEmit(address(wethVault));
         emit IVault.SwappedOut(alice, address(adapter), address(usdcVault), 1e18);
         vm.prank(alice);
-        uint256 out = bEth.swap(address(adapter), address(usdcVault), 1e18);
+        uint256 out = bWeth.swap(address(adapter), address(usdcVault), 1e18);
 
         assertEq(out, 1e18 * PRICE);
         assertEq(bUsdc.balanceOf(alice), out);
-        assertEq(bEth.balanceOf(alice), 1e18);
+        assertEq(bWeth.balanceOf(alice), 1e18);
         assertEq(weth.balanceOf(address(adapter)), 0);
         assertEq(usdc.balanceOf(address(adapter)), 0);
-        _assertBacked(ethVault, bEth);
+        _assertBacked(wethVault, bWeth);
         _assertBacked(usdcVault, bUsdc);
     }
 
@@ -374,10 +371,12 @@ contract VaultTest is VaultSetup {
         _wrap(alice, 1e18);
         vm.expectCall(
             address(priceRef),
-            abi.encodeCall(MockPriceReference.minimumOut, (address(weth), address(usdc), 1e18, ethVault.SLIPPAGE_BPS()))
+            abi.encodeCall(
+                MockPriceReference.minimumOut, (address(weth), address(usdc), 1e18, wethVault.SLIPPAGE_BPS())
+            )
         );
         vm.prank(alice);
-        bEth.swap(address(adapter), address(usdcVault), 1e18);
+        bWeth.swap(address(adapter), address(usdcVault), 1e18);
     }
 
     function test_Swap_RevertsBelowMinimum() public {
@@ -386,7 +385,7 @@ contract VaultTest is VaultSetup {
         uint256 minimum = 1e18 * PRICE * 99 / 100;
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(IVault.BelowMinimum.selector, 1e18 * PRICE * 98 / 100, minimum));
-        bEth.swap(address(adapter), address(usdcVault), 1e18);
+        bWeth.swap(address(adapter), address(usdcVault), 1e18);
     }
 
     function test_Swap_RevertsWhenAdapterKeepsFunds() public {
@@ -394,7 +393,7 @@ contract VaultTest is VaultSetup {
         adapter.setMode(MockAdapter.Mode.Keep);
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(IVault.BelowMinimum.selector, 0, 1e18 * PRICE * 99 / 100));
-        bEth.swap(address(adapter), address(usdcVault), 1e18);
+        bWeth.swap(address(adapter), address(usdcVault), 1e18);
     }
 
     function test_Swap_AdapterCannotCreditAnotherOwner() public {
@@ -402,7 +401,7 @@ contract VaultTest is VaultSetup {
         adapter.setMode(MockAdapter.Mode.CreditOther);
         vm.prank(alice);
         vm.expectRevert(IVault.NotVault.selector);
-        bEth.swap(address(adapter), address(usdcVault), 1e18);
+        bWeth.swap(address(adapter), address(usdcVault), 1e18);
     }
 
     function test_Swap_AdapterCannotReenter() public {
@@ -410,7 +409,7 @@ contract VaultTest is VaultSetup {
         adapter.setMode(MockAdapter.Mode.Reenter);
         vm.prank(alice);
         vm.expectRevert(IVault.Reentered.selector);
-        bEth.swap(address(adapter), address(usdcVault), 1e18);
+        bWeth.swap(address(adapter), address(usdcVault), 1e18);
     }
 
     function test_Swap_RevertsWhenAdapterNotApproved() public {
@@ -418,29 +417,29 @@ contract VaultTest is VaultSetup {
         MockAdapter other = new MockAdapter();
         vm.prank(alice);
         vm.expectRevert(IVault.AdapterNotApproved.selector);
-        bEth.swap(address(other), address(usdcVault), 1e18);
+        bWeth.swap(address(other), address(usdcVault), 1e18);
     }
 
     function test_Swap_RevertsWhenToVaultNotFromFactory() public {
         _wrap(alice, 1e18);
-        Vault rogue = new Vault(address(usdc), type(uint256).max, address(priceRef), new address[](0));
+        Vault rogue = new Vault(address(usdc), address(priceRef), new address[](0));
         vm.startPrank(alice);
         vm.expectRevert(IVault.NotVault.selector);
-        bEth.swap(address(adapter), address(rogue), 1e18);
+        bWeth.swap(address(adapter), address(rogue), 1e18);
         vm.expectRevert(IVault.NotVault.selector);
-        bEth.swap(address(adapter), address(ethVault), 1e18);
+        bWeth.swap(address(adapter), address(wethVault), 1e18);
         vm.stopPrank();
     }
 
     function test_SwapOut_RevertsAboveReserves() public {
         _wrap(alice, 1e18);
-        vm.prank(address(bEth));
+        vm.prank(address(bWeth));
         vm.expectRevert(stdError.arithmeticError);
-        ethVault.swapOut(address(adapter), address(usdcVault), alice, 1e18 + 1);
+        wethVault.swapOut(address(adapter), address(usdcVault), alice, 1e18 + 1);
     }
 
     function testFuzz_ReceiveFor_OnlyOtherFactoryVaults(address caller) public {
-        vm.assume(caller != address(ethVault));
+        vm.assume(caller != address(wethVault));
         vm.prank(caller);
         vm.expectRevert(IVault.NotVault.selector);
         usdcVault.receiveFor(caller);
@@ -449,16 +448,82 @@ contract VaultTest is VaultSetup {
     // ---------------------------------------------------------------- invariant 1
 
     function testFuzz_WrapUnwrapKeepsBacking(uint256 a, uint256 b, uint256 c) public {
-        a = bound(a, 0, WETH_CAP / 2);
-        b = bound(b, 0, WETH_CAP / 2);
+        a = bound(a, 0, 1e30);
+        b = bound(b, 0, 1e30);
         c = bound(c, 0, a);
         _wrap(alice, a);
         _wrap(bob, b);
-        _assertBacked(ethVault, bEth);
+        _assertBacked(wethVault, bWeth);
         vm.prank(alice);
-        bEth.unwrap(c);
-        _assertBacked(ethVault, bEth);
+        bWeth.unwrap(c);
+        _assertBacked(wethVault, bWeth);
         assertEq(weth.balanceOf(alice), c);
+    }
+    // ---------------------------------------------------------------- native ETH
+
+    function test_Native_WrapAndUnwrap() public {
+        vm.deal(alice, 5e18);
+        vm.prank(alice);
+        assertEq(bEth.wrap{value: 5e18}(5e18), 5e18);
+        assertEq(ethVault.reserves(), 5e18);
+        _assertBacked(ethVault, bEth);
+
+        vm.prank(alice);
+        bEth.unwrap(2e18);
+        assertEq(alice.balance, 2e18);
+        assertEq(bEth.balanceOf(alice), 3e18);
+        _assertBacked(ethVault, bEth);
+    }
+
+    function test_Native_Mint_RevertsWhenValueDiffers() public {
+        vm.deal(alice, 2e18);
+        vm.startPrank(alice);
+        vm.expectRevert(IVault.TransferFailed.selector);
+        bEth.wrap{value: 1e18}(2e18);
+        vm.expectRevert(IVault.TransferFailed.selector);
+        bEth.wrap{value: 2e18}(1e18);
+        vm.stopPrank();
+    }
+
+    function test_Native_Burn_RevertsWhenReceiverRefusesEth() public {
+        vm.deal(address(this), 1e18);
+        bEth.wrap{value: 1e18}(1e18);
+        vm.expectRevert(IVault.TransferFailed.selector);
+        bEth.unwrap(1e18); // this test contract has no receive()
+    }
+
+    function test_Native_SwapEthToUsdc() public {
+        vm.deal(alice, 1e18);
+        vm.startPrank(alice);
+        bEth.wrap{value: 1e18}(1e18);
+        uint256 out = bEth.swap(address(adapter), address(usdcVault), 1e18);
+        vm.stopPrank();
+        assertEq(out, 1e18 * PRICE);
+        assertEq(bUsdc.balanceOf(alice), out);
+        _assertBacked(ethVault, bEth);
+        _assertBacked(usdcVault, bUsdc);
+    }
+
+    function test_Native_SwapUsdcToEth() public {
+        vm.deal(address(adapter), 1e18 * PRICE); // the mock pool's ETH
+        usdc.mint(alice, 1e18);
+        vm.startPrank(alice);
+        usdc.approve(address(usdcVault), 1e18);
+        bUsdc.wrap(1e18);
+        uint256 out = bUsdc.swap(address(adapter), address(ethVault), 1e18);
+        vm.stopPrank();
+        assertEq(out, 1e18 * PRICE);
+        assertEq(bEth.balanceOf(alice), out);
+        assertEq(address(ethVault).balance, out);
+        _assertBacked(ethVault, bEth);
+        _assertBacked(usdcVault, bUsdc);
+    }
+
+    /// @dev ETH and WETH are separate assets with separate vaults; a swap between them is just another pair.
+    function test_Native_EthAndWethVaultsAreSeparate() public view {
+        assertTrue(address(ethVault) != address(wethVault));
+        assertEq(factory.vaultOf(address(0)), address(ethVault));
+        assertEq(factory.vaultOf(address(weth)), address(wethVault));
     }
 }
 
@@ -473,8 +538,8 @@ contract VaultHostileTokenTest is Test {
 
     function setUp() public {
         bad = new HostileToken();
-        factory = new VaultFactory(address(bad), address(new MockERC20()), 1_000e18, 1, address(0), new address[](0));
-        vault = Vault(factory.vaultOf(address(bad)));
+        factory = new VaultFactory(address(0), new address[](0));
+        vault = Vault(payable(factory.create(address(bad))));
         token = new MockProtectedToken(address(vault));
         vm.prank(address(factory));
         vault.setToken(address(token));
@@ -538,42 +603,42 @@ contract VaultHostileTokenTest is Test {
 
 contract VaultHandler is Test {
     MockERC20 public weth;
-    Vault public ethVault;
+    Vault public wethVault;
     Vault public usdcVault;
-    MockProtectedToken public bEth;
+    MockProtectedToken public bWeth;
     MockProtectedToken public bUsdc;
     address public adapter;
     address[3] internal users = [address(0xA1), address(0xA2), address(0xA3)];
 
-    constructor(Vault ethVault_, Vault usdcVault_, address adapter_) {
-        (ethVault, usdcVault, adapter) = (ethVault_, usdcVault_, adapter_);
-        weth = MockERC20(ethVault.asset());
-        bEth = MockProtectedToken(ethVault.token());
+    constructor(Vault wethVault_, Vault usdcVault_, address adapter_) {
+        (wethVault, usdcVault, adapter) = (wethVault_, usdcVault_, adapter_);
+        weth = MockERC20(wethVault.asset());
+        bWeth = MockProtectedToken(wethVault.token());
         bUsdc = MockProtectedToken(usdcVault.token());
     }
 
     function wrap(uint256 who, uint256 amount) external {
         address user = users[who % 3];
-        amount = bound(amount, 0, ethVault.depositCap() - ethVault.reserves());
+        amount = bound(amount, 0, 1e30);
         weth.mint(user, amount);
         vm.startPrank(user);
-        weth.approve(address(ethVault), amount);
-        bEth.wrap(amount);
+        weth.approve(address(wethVault), amount);
+        bWeth.wrap(amount);
         vm.stopPrank();
     }
 
     function unwrap(uint256 who, uint256 amount) external {
         address user = users[who % 3];
-        amount = bound(amount, 0, bEth.balanceOf(user));
+        amount = bound(amount, 0, bWeth.balanceOf(user));
         vm.prank(user);
-        bEth.unwrap(amount);
+        bWeth.unwrap(amount);
     }
 
     function swap(uint256 who, uint256 amount) external {
         address user = users[who % 3];
-        amount = bound(amount, 0, bEth.balanceOf(user));
+        amount = bound(amount, 0, bWeth.balanceOf(user));
         vm.prank(user);
-        bEth.swap(adapter, address(usdcVault), amount);
+        bWeth.swap(adapter, address(usdcVault), amount);
     }
 
     function unwrapUsdc(uint256 who, uint256 amount) external {
@@ -589,13 +654,13 @@ contract VaultInvariantTest is VaultSetup {
 
     function setUp() public override {
         super.setUp();
-        handler = new VaultHandler(ethVault, usdcVault, address(adapter));
+        handler = new VaultHandler(wethVault, usdcVault, address(adapter));
         targetContract(address(handler));
     }
 
     /// @dev Invariant 1: in each vault, protected supply == reserves == asset held, straight after swaps too.
     function invariant_SupplyEqualsAssetHeld() public view {
-        _assertBacked(ethVault, bEth);
+        _assertBacked(wethVault, bWeth);
         _assertBacked(usdcVault, bUsdc);
     }
 

@@ -9,8 +9,8 @@ import {IPriceReference} from "./interfaces/IPriceReference.sol";
 import {IERC20} from "./interfaces/external/IERC20.sol";
 
 /// @title Vault
-/// @notice Holds one ERC-20 asset 1:1 against its protected token. No owner, no admin, no proxy: every setting is
-/// fixed at deployment. Only its own protected token can mint and burn through it.
+/// @notice Holds one asset 1:1 against its protected token: native ETH (asset zero) or any ERC-20. No owner, no
+/// admin, no proxy: every setting is fixed at deployment. Only its own protected token can mint and burn through it.
 /// @dev Every entry point is locked against re-entry, and the books are updated before any outside call except
 /// the one transfer whose arrival is being measured.
 contract Vault is IVault {
@@ -23,8 +23,6 @@ contract Vault is IVault {
     address public immutable factory;
     /// @inheritdoc IVault
     address public immutable asset;
-    /// @inheritdoc IVault
-    uint256 public immutable depositCap;
     /// @notice Where the swap minimum comes from. A price that cannot be moved within one block.
     IPriceReference public immutable priceReference;
 
@@ -49,14 +47,12 @@ contract Vault is IVault {
         _;
     }
 
-    /// @param asset_ The ERC-20 this vault holds. WETH stands for ETH.
-    /// @param depositCap_ The most the vault accepts in total through wraps.
+    /// @param asset_ The asset this vault holds: zero for native ETH, otherwise an ERC-20.
     /// @param priceReference_ Where the swap minimum comes from.
     /// @param adapters The approved adapters. Fixed for the life of the vault.
-    constructor(address asset_, uint256 depositCap_, address priceReference_, address[] memory adapters) {
+    constructor(address asset_, address priceReference_, address[] memory adapters) {
         factory = msg.sender;
         asset = asset_;
-        depositCap = depositCap_;
         priceReference = IPriceReference(priceReference_);
         for (uint256 i; i < adapters.length; ++i) {
             isAdapter[adapters[i]] = true;
@@ -73,18 +69,26 @@ contract Vault is IVault {
         token = token_;
     }
 
+    /// @notice Accepts ETH sent back by an adapter during a swap. ETH that arrives any other way sits outside the
+    /// books until the next `receiveFor` credits it.
+    receive() external payable {}
+
     /// @inheritdoc IVault
-    /// @dev Pulls `amount` from `owner`, who approved this vault, and credits what arrived, never more than
-    /// `amount`. A token that takes a fee is credited the smaller amount; one that over-reports is capped.
+    /// @dev Native ETH: `msg.value` must equal `amount`. ERC-20: pulls `amount` from `owner`, who approved this vault,
+    /// and credits what arrived, never more than `amount`. A token that takes a fee is credited the smaller amount;
+    /// one that over-reports is capped.
     function mint(address owner, uint256 amount) external payable lock onlyToken returns (uint256 minted) {
-        // ponytail: ERC-20 only. The ETH vault holds WETH (#22), so native ETH is refused.
-        if (msg.value != 0) revert TransferFailed();
-        uint256 before = IERC20(asset).balanceOf(address(this));
-        if (!IERC20(asset).transferFrom(owner, address(this), amount)) revert TransferFailed();
-        uint256 arrived = IERC20(asset).balanceOf(address(this)) - before;
-        minted = arrived < amount ? arrived : amount;
+        if (asset == address(0)) {
+            if (msg.value != amount) revert TransferFailed();
+            minted = amount;
+        } else {
+            if (msg.value != 0) revert TransferFailed();
+            uint256 before = IERC20(asset).balanceOf(address(this));
+            if (!IERC20(asset).transferFrom(owner, address(this), amount)) revert TransferFailed();
+            uint256 arrived = IERC20(asset).balanceOf(address(this)) - before;
+            minted = arrived < amount ? arrived : amount;
+        }
         reserves += minted;
-        if (reserves > depositCap) revert OverDepositCap();
         emit Minted(owner, minted);
     }
 
@@ -92,7 +96,7 @@ contract Vault is IVault {
     /// @dev The token burns first. The books drop before the transfer, and an amount above the reserves reverts.
     function burn(address owner, uint256 amount) external lock onlyToken {
         reserves -= amount;
-        if (!IERC20(asset).transfer(owner, amount)) revert TransferFailed();
+        _send(owner, amount);
         emit Burned(owner, amount);
     }
 
@@ -112,7 +116,7 @@ contract Vault is IVault {
         uint256 minimum = priceReference.minimumOut(asset, assetOut, amount, SLIPPAGE_BPS);
 
         reserves -= amount;
-        if (!IERC20(asset).transfer(adapter, amount)) revert TransferFailed();
+        _send(adapter, amount);
         // The adapter's own report is ignored: only what the receiving vault measures counts.
         IAdapter(adapter).execute(asset, amount, assetOut, toVault);
         amountOut = IVault(toVault).receiveFor(owner);
@@ -125,9 +129,24 @@ contract Vault is IVault {
     /// adapter cannot credit an owner of its choosing.
     function receiveFor(address owner) external lock returns (uint256 received) {
         if (msg.sender == address(this) || !IVaultFactory(factory).isVault(msg.sender)) revert NotVault();
-        received = IERC20(asset).balanceOf(address(this)) - reserves;
+        received = _balance() - reserves;
         reserves += received;
         IProtectedToken(token).mintForSwap(owner, received);
         emit Received(owner, received);
+    }
+
+    /// @dev What the vault holds of its asset.
+    function _balance() internal view returns (uint256) {
+        return asset == address(0) ? address(this).balance : IERC20(asset).balanceOf(address(this));
+    }
+
+    /// @dev Sends `amount` of the asset to `to`.
+    function _send(address to, uint256 amount) internal {
+        if (asset == address(0)) {
+            (bool ok,) = to.call{value: amount}("");
+            if (!ok) revert TransferFailed();
+        } else if (!IERC20(asset).transfer(to, amount)) {
+            revert TransferFailed();
+        }
     }
 }

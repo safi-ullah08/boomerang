@@ -16,31 +16,45 @@ contract VaultFactoryTest is Test {
     function setUp() public {
         address[] memory adapters = new address[](1);
         adapters[0] = adapter;
-        factory = new VaultFactory(weth, usdc, 100e18, 1_000_000e6, priceRef, adapters);
+        factory = new VaultFactory(priceRef, adapters);
     }
 
-    function test_CreatesBothVaultsAtDeployment() public view {
-        Vault ethVault = Vault(factory.vaultOf(weth));
-        Vault usdcVault = Vault(factory.vaultOf(usdc));
-        assertTrue(factory.isVault(address(ethVault)));
-        assertTrue(factory.isVault(address(usdcVault)));
-        assertEq(ethVault.asset(), weth);
-        assertEq(usdcVault.asset(), usdc);
-        assertEq(ethVault.depositCap(), 100e18);
-        assertEq(usdcVault.depositCap(), 1_000_000e6);
-        assertEq(ethVault.factory(), address(factory));
-        assertEq(address(ethVault.priceReference()), priceRef);
-        assertTrue(ethVault.isAdapter(adapter));
-        assertTrue(usdcVault.isAdapter(adapter));
+    function test_StartsWithNoVaults() public view {
+        assertEq(factory.vaultOf(address(0)), address(0));
+        assertEq(factory.vaultOf(weth), address(0));
+        assertEq(factory.priceReference(), priceRef);
     }
 
-    function test_EmitsVaultCreated() public {
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+    /// @dev Anyone can create the vault for any asset: native ETH (zero), WETH, USDC or anything else.
+    function testFuzz_Create_AnyoneAnyAsset(address caller, address asset) public {
+        vm.prank(caller);
+        Vault vault = Vault(payable(factory.create(asset)));
+        assertEq(factory.vaultOf(asset), address(vault));
+        assertTrue(factory.isVault(address(vault)));
+        assertEq(vault.asset(), asset);
+        assertEq(vault.factory(), address(factory));
+        assertEq(address(vault.priceReference()), priceRef);
+        assertTrue(vault.isAdapter(adapter));
+    }
+
+    function test_Create_EthWethAndUsdcAreSeparateVaults() public {
+        address eth = factory.create(address(0));
+        address wethVault = factory.create(weth);
+        address usdcVault = factory.create(usdc);
+        assertTrue(eth != wethVault && wethVault != usdcVault && eth != usdcVault);
+        assertEq(factory.vaultOf(address(0)), eth);
+    }
+
+    function test_Create_EmitsVaultCreated() public {
         vm.expectEmit();
-        emit IVaultFactory.VaultCreated(weth, vm.computeCreateAddress(predicted, 1), address(0));
-        vm.expectEmit();
-        emit IVaultFactory.VaultCreated(usdc, vm.computeCreateAddress(predicted, 2), address(0));
-        new VaultFactory(weth, usdc, 1, 1, priceRef, new address[](0));
+        emit IVaultFactory.VaultCreated(weth, vm.computeCreateAddress(address(factory), 1), address(0));
+        factory.create(weth);
+    }
+
+    function testFuzz_Create_RevertsForSecondVault(address asset) public {
+        factory.create(asset);
+        vm.expectRevert(IVaultFactory.VaultExists.selector);
+        factory.create(asset);
     }
 
     /// @dev Each vault is exactly the `Vault` code built with the factory's own settings.
@@ -48,34 +62,13 @@ contract VaultFactoryTest is Test {
         address[] memory adapters = new address[](1);
         adapters[0] = adapter;
         vm.prank(address(factory));
-        Vault ethRef = new Vault(weth, 100e18, priceRef, adapters);
-        vm.prank(address(factory));
-        Vault usdcRef = new Vault(usdc, 1_000_000e6, priceRef, adapters);
-        assertEq(factory.vaultOf(weth).codehash, address(ethRef).codehash);
-        assertEq(factory.vaultOf(usdc).codehash, address(usdcRef).codehash);
+        Vault ref = new Vault(weth, priceRef, adapters);
+        assertEq(factory.create(weth).codehash, address(ref).codehash);
     }
 
-    function test_Create_RevertsForSecondVault() public {
-        vm.expectRevert(IVaultFactory.VaultExists.selector);
-        factory.create(weth);
-        vm.expectRevert(IVaultFactory.VaultExists.selector);
-        factory.create(usdc);
-    }
-
-    function testFuzz_Create_RevertsForAnyOtherAsset(address asset) public {
-        vm.assume(asset != weth && asset != usdc);
-        vm.expectRevert(IVaultFactory.AssetNotAllowed.selector);
-        factory.create(asset);
-        assertEq(factory.vaultOf(asset), address(0));
-    }
-
-    function test_Constructor_RevertsForZeroAsset() public {
-        vm.expectRevert(IVaultFactory.AssetNotAllowed.selector);
-        new VaultFactory(address(0), usdc, 1, 1, priceRef, new address[](0));
-    }
-
-    function testFuzz_IsVault_FalseForOthers(address other) public view {
-        vm.assume(other != factory.vaultOf(weth) && other != factory.vaultOf(usdc));
+    function testFuzz_IsVault_FalseForOthers(address other) public {
+        address vault = factory.create(weth);
+        vm.assume(other != vault);
         assertFalse(factory.isVault(other));
     }
 }
