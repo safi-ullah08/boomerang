@@ -28,6 +28,10 @@ interface IVault {
     error Reentered();
     /// @notice The asset transfer failed or moved a different amount.
     error TransferFailed();
+    /// @notice The caller is not the factory that created this vault.
+    error NotFactory();
+    /// @notice The vault is already bound to its protected token.
+    error TokenAlreadySet();
 
     /// @notice Take the asset in for `owner` and report how much actually arrived. Called by the token on a
     /// wrap.
