@@ -11,12 +11,14 @@ contract VaultFactoryTest is Test {
     address usdc = makeAddr("usdc");
     address priceRef = makeAddr("priceRef");
     address adapter = makeAddr("adapter");
+    address registry = makeAddr("registry");
+    address policy = makeAddr("policy");
     VaultFactory factory;
 
     function setUp() public {
         address[] memory adapters = new address[](1);
         adapters[0] = adapter;
-        factory = new VaultFactory(priceRef, adapters);
+        factory = new VaultFactory(priceRef, adapters, registry, policy);
     }
 
     function test_StartsWithNoVaults() public view {
@@ -47,7 +49,9 @@ contract VaultFactoryTest is Test {
 
     function test_Create_EmitsVaultCreated() public {
         vm.expectEmit();
-        emit IVaultFactory.VaultCreated(weth, vm.computeCreateAddress(address(factory), 1), address(0));
+        emit IVaultFactory.VaultCreated(
+            weth, vm.computeCreateAddress(address(factory), 1), vm.computeCreateAddress(address(factory), 2)
+        );
         factory.create(weth);
     }
 

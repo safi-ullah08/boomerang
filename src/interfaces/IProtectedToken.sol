@@ -78,12 +78,19 @@ interface IProtectedToken {
     /// @return minted The amount credited, as measured by the vault.
     function wrap(uint256 amount) external payable returns (uint256 minted);
 
-    /// @notice Pay from the owner's settled balance. Called by an agent key.
+    /// @notice Pay from the owner's settled balance. Called by an agent key, which spends its owner's balance, or
+    /// by any other account, which spends its own.
     /// @dev The policy decides: reject, settle at once, or hold.
     /// @param to The receiver.
     /// @param amount The amount.
     /// @return id The payment id.
     function pay(address to, uint256 amount) external returns (uint256 id);
+
+    /// @notice Pay under exactly the same rules as `pay`, so ordinary wallets can send.
+    /// @param to The receiver.
+    /// @param amount The amount.
+    /// @return Always true. A payment the policy rejects reverts.
+    function transfer(address to, uint256 amount) external returns (bool);
 
     /// @notice Pay above the budget with the owner's passkey approval for exactly this recipient and amount.
     /// @param to The receiver named in the approval.
