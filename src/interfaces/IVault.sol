@@ -20,14 +20,16 @@ interface IVault {
     error AdapterNotApproved();
     /// @notice The caller is not a vault from the factory.
     error NotVault();
-    /// @notice The deposit would take the vault above its cap.
-    error OverDepositCap();
     /// @notice The receiving vault got less than the minimum.
     error BelowMinimum(uint256 received, uint256 minimum);
     /// @notice A call entered the vault while another was in progress.
     error Reentered();
     /// @notice The asset transfer failed or moved a different amount.
     error TransferFailed();
+    /// @notice The caller is not the factory that created this vault.
+    error NotFactory();
+    /// @notice The vault is already bound to its protected token.
+    error TokenAlreadySet();
 
     /// @notice Take the asset in for `owner` and report how much actually arrived. Called by the token on a
     /// wrap.
@@ -64,9 +66,6 @@ interface IVault {
 
     /// @notice How much of the asset the vault's books say it holds.
     function reserves() external view returns (uint256);
-
-    /// @notice The most the vault accepts in total.
-    function depositCap() external view returns (uint256);
 
     /// @notice True if `adapter` is approved for this vault. The set is fixed at deployment.
     function isAdapter(address adapter) external view returns (bool);
