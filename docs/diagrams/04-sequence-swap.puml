@@ -1,0 +1,64 @@
+@startuml sequence-swap
+' Boomerang diagram colours, matching the design sheet (light theme).
+' ink #16211f, panel #ffffff, line #8a9793, background #f3f5f4
+' accent #0b6e63 / soft #d6ece8 (holds or accounts for funds)
+' warn #b3261e / soft #f6dedb, ok soft #dcefe2, held soft #f3e7c9
+skinparam backgroundColor #f3f5f4
+skinparam shadowing false
+skinparam defaultFontName "IBM Plex Sans"
+skinparam defaultFontColor #16211f
+skinparam ArrowColor #56635f
+skinparam ArrowFontColor #56635f
+skinparam TitleFontColor #16211f
+skinparam NoteBackgroundColor #ffffff
+skinparam NoteBorderColor #8a9793
+skinparam PackageBorderColor #8a9793
+skinparam PackageBackgroundColor #f3f5f4
+skinparam PackageFontColor #56635f
+skinparam ComponentBackgroundColor #ffffff
+skinparam ComponentBorderColor #8a9793
+skinparam ClassBackgroundColor #ffffff
+skinparam ClassBorderColor #8a9793
+skinparam ClassStereotypeFontColor #56635f
+skinparam ParticipantBackgroundColor #ffffff
+skinparam ParticipantBorderColor #8a9793
+skinparam SequenceLifeLineBorderColor #8a9793
+skinparam ActivityBackgroundColor #ffffff
+skinparam ActivityBorderColor #8a9793
+skinparam ActivityDiamondBackgroundColor #ffffff
+skinparam ActivityDiamondBorderColor #0b6e63
+title A swap across two vaults: bETH burned, real ETH traded, bUSDC minted to the same owner
+autonumber
+
+participant "Agent\n(trading key)" as Agent
+participant "bETH token" as Token
+participant "Policy" as Policy
+participant "ETH vault" as EthVault
+participant "USDC vault" as UsdcVault
+participant "Price reference" as Price
+participant "Swap adapter" as Adapter
+participant "Uniswap pool\n(outside)" as Pool
+
+Agent -> Token : swap(to USDC, 1 ETH)
+Token -> Policy : check(key, swap, pair)
+Policy --> Token : yes: approved pair
+Token -> EthVault : burn 1 bETH, swapOut(…, owner)
+EthVault -> Price : minimumOut(ETH, USDC, 1, slippage)
+Price --> EthVault : minimum, from the 30-minute average
+EthVault -> Adapter : execute: 1 real ETH leaves the ETH vault
+Adapter -> Pool : swap ETH for USDC
+Pool --> Adapter : real USDC
+Adapter -> UsdcVault : all USDC delivered, adapter holds nothing
+UsdcVault -> UsdcVault : measure the USDC that actually arrived
+UsdcVault --> EthVault : amount received
+EthVault -> EthVault : received ≥ minimum? If not, revert everything
+EthVault -> UsdcVault : credit this owner
+UsdcVault -> UsdcVault : mint bUSDC to the same owner
+
+note over Agent, Pool
+  The agent never supplies the minimum, so a hijacked agent cannot pass zero.
+  The proceeds can only be credited to the owner whose ETH went out.
+  Steps 4 to 15 are one transaction. A failure at any step undoes all of them,
+  and the ETH never left.
+end note
+@enduml

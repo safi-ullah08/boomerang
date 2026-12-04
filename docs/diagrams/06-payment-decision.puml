@@ -1,0 +1,64 @@
+@startuml payment-decision
+' Boomerang diagram colours, matching the design sheet (light theme).
+' ink #16211f, panel #ffffff, line #8a9793, background #f3f5f4
+' accent #0b6e63 / soft #d6ece8 (holds or accounts for funds)
+' warn #b3261e / soft #f6dedb, ok soft #dcefe2, held soft #f3e7c9
+skinparam backgroundColor #f3f5f4
+skinparam shadowing false
+skinparam defaultFontName "IBM Plex Sans"
+skinparam defaultFontColor #16211f
+skinparam ArrowColor #56635f
+skinparam ArrowFontColor #56635f
+skinparam TitleFontColor #16211f
+skinparam NoteBackgroundColor #ffffff
+skinparam NoteBorderColor #8a9793
+skinparam PackageBorderColor #8a9793
+skinparam PackageBackgroundColor #f3f5f4
+skinparam PackageFontColor #56635f
+skinparam ComponentBackgroundColor #ffffff
+skinparam ComponentBorderColor #8a9793
+skinparam ClassBackgroundColor #ffffff
+skinparam ClassBorderColor #8a9793
+skinparam ClassStereotypeFontColor #56635f
+skinparam ParticipantBackgroundColor #ffffff
+skinparam ParticipantBorderColor #8a9793
+skinparam SequenceLifeLineBorderColor #8a9793
+skinparam ActivityBackgroundColor #ffffff
+skinparam ActivityBorderColor #8a9793
+skinparam ActivityDiamondBackgroundColor #ffffff
+skinparam ActivityDiamondBorderColor #0b6e63
+title How the protocol decides a payment asked for by an agent key
+start
+:Agent key asks to pay;
+if (Does this key have the pay capability?) then (no)
+  #f6dedb:REJECTED\nthis key cannot pay;
+  stop
+else (yes)
+endif
+if (Is it within the main budget, counted in USDC?) then (no)
+  if (Does the owner approve with the passkey?) then (no)
+    #f6dedb:FAILS\nnothing moves;
+    stop
+  else (yes)
+  endif
+else (yes)
+endif
+if (Is the receiver on the trusted list?) then (yes)
+  #dcefe2:INSTANT AND FINAL\npaid to a trusted address;
+  stop
+else (no)
+endif
+if (Is the discretionary budget switched on, with enough left?) then (yes)
+  #dcefe2:INSTANT AND FINAL\ncounted against the discretionary budget\nentry added to the review queue;
+  stop
+else (no)
+endif
+#f3e7c9:HELD in the receiver's account\ncannot be forwarded or unwrapped;
+if (Do the owner or a watcher cancel before the hold ends?) then (yes)
+  #dcefe2:RETURNED to the sender\nthe allowance stays spent;
+  stop
+else (no)
+  #dcefe2:SETTLED\nthe receiver's own rules now apply;
+  stop
+endif
+@enduml

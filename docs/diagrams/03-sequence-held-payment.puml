@@ -1,0 +1,59 @@
+@startuml sequence-held-payment
+' Boomerang diagram colours, matching the design sheet (light theme).
+' ink #16211f, panel #ffffff, line #8a9793, background #f3f5f4
+' accent #0b6e63 / soft #d6ece8 (holds or accounts for funds)
+' warn #b3261e / soft #f6dedb, ok soft #dcefe2, held soft #f3e7c9
+skinparam backgroundColor #f3f5f4
+skinparam shadowing false
+skinparam defaultFontName "IBM Plex Sans"
+skinparam defaultFontColor #16211f
+skinparam ArrowColor #56635f
+skinparam ArrowFontColor #56635f
+skinparam TitleFontColor #16211f
+skinparam NoteBackgroundColor #ffffff
+skinparam NoteBorderColor #8a9793
+skinparam PackageBorderColor #8a9793
+skinparam PackageBackgroundColor #f3f5f4
+skinparam PackageFontColor #56635f
+skinparam ComponentBackgroundColor #ffffff
+skinparam ComponentBorderColor #8a9793
+skinparam ClassBackgroundColor #ffffff
+skinparam ClassBorderColor #8a9793
+skinparam ClassStereotypeFontColor #56635f
+skinparam ParticipantBackgroundColor #ffffff
+skinparam ParticipantBorderColor #8a9793
+skinparam SequenceLifeLineBorderColor #8a9793
+skinparam ActivityBackgroundColor #ffffff
+skinparam ActivityBorderColor #8a9793
+skinparam ActivityDiamondBackgroundColor #ffffff
+skinparam ActivityDiamondBorderColor #0b6e63
+title A hijacked agent pays a stranger; the payment lands held and the watcher cancels it
+autonumber
+
+participant "Agent\n(hijacked)" as Agent
+participant "Ledger\n(bUSDC token)" as Ledger
+participant "Policy" as Policy
+participant "Key registry" as Registry
+participant "Watcher\n(owner's bot)" as Watcher
+participant "Owner\n(asleep)" as Owner
+
+Agent -[#b3261e]> Ledger : pay(attacker, 5 USDC)
+Ledger -> Policy : check(agent key, payment)
+Policy -> Registry : role and limits of this key?
+Registry --> Policy : agent key, budget left
+Policy --> Ledger : yes: in budget, receiver unlisted, so hold
+Ledger -> Ledger : credit the attacker's HELD balance, emit PaymentHeld
+Ledger --> Watcher : event: PaymentHeld to an unlisted address
+Watcher -> Ledger : cancel(payment)
+Ledger -> Policy : check(watcher key, cancel)
+Policy --> Ledger : yes: appointed watcher, cancel only
+Ledger -> Ledger : move the full amount back to the owner's settled balance
+Ledger --> Owner : event: PaymentCancelled, shown in the review queue
+
+note over Agent, Owner
+  If nobody cancels: when the hold ends, the balance simply counts as settled.
+  Nothing is triggered and nothing is sent.
+  While held, the attacker cannot forward or unwrap it. A cancel returns the money
+  but not the allowance, so the thief cannot spend, be cancelled and spend again.
+end note
+@enduml

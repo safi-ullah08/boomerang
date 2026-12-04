@@ -1,0 +1,69 @@
+@startuml dependencies
+' Boomerang diagram colours, matching the design sheet (light theme).
+' ink #16211f, panel #ffffff, line #8a9793, background #f3f5f4
+' accent #0b6e63 / soft #d6ece8 (holds or accounts for funds)
+' warn #b3261e / soft #f6dedb, ok soft #dcefe2, held soft #f3e7c9
+skinparam backgroundColor #f3f5f4
+skinparam shadowing false
+skinparam defaultFontName "IBM Plex Sans"
+skinparam defaultFontColor #16211f
+skinparam ArrowColor #56635f
+skinparam ArrowFontColor #56635f
+skinparam TitleFontColor #16211f
+skinparam NoteBackgroundColor #ffffff
+skinparam NoteBorderColor #8a9793
+skinparam PackageBorderColor #8a9793
+skinparam PackageBackgroundColor #f3f5f4
+skinparam PackageFontColor #56635f
+skinparam ComponentBackgroundColor #ffffff
+skinparam ComponentBorderColor #8a9793
+skinparam ClassBackgroundColor #ffffff
+skinparam ClassBorderColor #8a9793
+skinparam ClassStereotypeFontColor #56635f
+skinparam ParticipantBackgroundColor #ffffff
+skinparam ParticipantBorderColor #8a9793
+skinparam SequenceLifeLineBorderColor #8a9793
+skinparam ActivityBackgroundColor #ffffff
+skinparam ActivityBorderColor #8a9793
+skinparam ActivityDiamondBackgroundColor #ffffff
+skinparam ActivityDiamondBorderColor #0b6e63
+title Dependency graph
+skinparam componentStyle rectangle
+
+package "Apps and services" {
+  [Demo script\nscripted scenarios] as Demo
+  [Agent plugin\npay and swap actions] as Plugin
+  [Watcher service\nevent listener, cancel] as WatcherSvc
+  [Settings and review page\npasskey, rule changes] as Page
+}
+package "Entry point" {
+  [UpgradeTimelock] as Timelock
+  [ProtectedToken\nbETH, bUSDC: holds, cancels] as Token #d6ece8
+  [VaultFactory\none vault per token] as Factory
+}
+package "Core" {
+  [Policy\nyes or no] as Policy
+  [Vault\none per asset, swap] as Vault #d6ece8
+}
+package "Leaves" {
+  [KeyRegistry\nkeys, watchers, delays] as Registry
+  [PriceReference\nminimum for a swap] as Price
+  [SwapAdapter\nimplements IAdapter] as Adapter
+  [Uniswap pool\noutside the protocol] as Pool
+}
+
+Demo --> Plugin
+Plugin --> Token
+WatcherSvc --> Token
+Page --> Token
+Token --> Policy
+Token --> Vault
+Policy --> Registry
+Vault --> Price
+Vault --> Adapter : through IAdapter
+Adapter --> Pool
+Price ..> Pool : reads the average price
+Factory --> Vault : creates
+Timelock --> Policy : replaces code
+Policy .[#b3261e].> Vault : <color:#b3261e>must never exist (forbidden)</color>
+@enduml

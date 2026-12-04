@@ -1,0 +1,86 @@
+@startuml architecture
+' Boomerang diagram colours, matching the design sheet (light theme).
+' ink #16211f, panel #ffffff, line #8a9793, background #f3f5f4
+' accent #0b6e63 / soft #d6ece8 (holds or accounts for funds)
+' warn #b3261e / soft #f6dedb, ok soft #dcefe2, held soft #f3e7c9
+skinparam backgroundColor #f3f5f4
+skinparam shadowing false
+skinparam defaultFontName "IBM Plex Sans"
+skinparam defaultFontColor #16211f
+skinparam ArrowColor #56635f
+skinparam ArrowFontColor #56635f
+skinparam TitleFontColor #16211f
+skinparam NoteBackgroundColor #ffffff
+skinparam NoteBorderColor #8a9793
+skinparam PackageBorderColor #8a9793
+skinparam PackageBackgroundColor #f3f5f4
+skinparam PackageFontColor #56635f
+skinparam ComponentBackgroundColor #ffffff
+skinparam ComponentBorderColor #8a9793
+skinparam ClassBackgroundColor #ffffff
+skinparam ClassBorderColor #8a9793
+skinparam ClassStereotypeFontColor #56635f
+skinparam ParticipantBackgroundColor #ffffff
+skinparam ParticipantBorderColor #8a9793
+skinparam SequenceLifeLineBorderColor #8a9793
+skinparam ActivityBackgroundColor #ffffff
+skinparam ActivityBorderColor #8a9793
+skinparam ActivityDiamondBackgroundColor #ffffff
+skinparam ActivityDiamondBorderColor #0b6e63
+title Boomerang architecture
+left to right direction
+skinparam componentStyle rectangle
+
+package "Off-chain: keys and services" {
+  [Agent key\npays and swaps within its limits] as Agent
+  [Owner passkey\napproves, cancels, starts unwraps] as Passkey
+  [Watcher\ncancel only: payments, unwraps] as Watcher
+  [Rule keys x3\nbudget, trusted list, hold, opt-ins] as RuleKeys
+  [Upgrade signers\nseveral people, separate keys] as Signers
+  [Settings page, review queue\nreads events, sends owner actions] as Page
+}
+
+package "On-chain: protocol contracts" {
+  [Protected tokens\none ledger per asset: bETH, bUSDC\nsettled and held balances\npayments, holds, cancels\nbatch cancel, pull settlement\ndelayed unwrap\nno approve, no permit] as Token #d6ece8
+  [Policy (upgradable)\ncapabilities, budgets, trusted list\nanswers yes or no only] as Policy
+  [Upgrade timelock\ndelay before new policy code] as Timelock
+  package "Vaults, one per asset" {
+    [ETH vault] as EthVault #d6ece8
+    [USDC vault] as UsdcVault #d6ece8
+    note "same fixed code, from a factory\neach holds one asset, 1:1\nnever upgrade, deposit cap\nmeasure what actually arrives" as VaultNote
+  }
+  [Swap adapter\nout of one vault, into another,\none transaction] as Adapter
+  [Price reference\npool's 30-minute average price\nno outside feed] as Price
+  [Key registry\nagent key, passkey, rule keys,\nwatchers, delays] as Registry
+  [Vault factory\none vault per token] as Factory
+}
+
+package "Outside the protocol" {
+  [Sellers, other agents\ntheir own protected balances] as Sellers
+  [USDC float for x402\nproposed, not decided] as Float
+  [Uniswap pool\nexisting liquidity] as Pool
+}
+
+Agent --> Token : pay, swap
+Passkey --> Token : approve
+Watcher --> Token : cancel
+RuleKeys --> Policy : set rules
+Signers --> Timelock : queue
+Timelock --> Policy : after the delay
+
+Token --> Policy : allowed?
+Token --> EthVault : wrap, unwrap, swap
+Token --> UsdcVault : wrap, unwrap, swap
+Policy --> Registry : reads keys
+EthVault --> Price : asks minimum
+EthVault <--> Adapter : swap
+UsdcVault <--> Adapter : swap
+Adapter <--> Pool : trade
+Factory --> EthVault : creates
+Factory --> UsdcVault : creates
+Token ..> Sellers : credits a held or settled balance
+UsdcVault ..> Float : top-up (proposed)
+
+Policy .[#b3261e].> EthVault : <color:#b3261e>never (forbidden)</color>
+Policy .[#b3261e].> UsdcVault : <color:#b3261e>never (forbidden)</color>
+@enduml

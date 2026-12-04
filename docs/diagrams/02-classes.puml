@@ -1,0 +1,163 @@
+@startuml classes
+' Boomerang diagram colours, matching the design sheet (light theme).
+' ink #16211f, panel #ffffff, line #8a9793, background #f3f5f4
+' accent #0b6e63 / soft #d6ece8 (holds or accounts for funds)
+' warn #b3261e / soft #f6dedb, ok soft #dcefe2, held soft #f3e7c9
+skinparam backgroundColor #f3f5f4
+skinparam shadowing false
+skinparam defaultFontName "IBM Plex Sans"
+skinparam defaultFontColor #16211f
+skinparam ArrowColor #56635f
+skinparam ArrowFontColor #56635f
+skinparam TitleFontColor #16211f
+skinparam NoteBackgroundColor #ffffff
+skinparam NoteBorderColor #8a9793
+skinparam PackageBorderColor #8a9793
+skinparam PackageBackgroundColor #f3f5f4
+skinparam PackageFontColor #56635f
+skinparam ComponentBackgroundColor #ffffff
+skinparam ComponentBorderColor #8a9793
+skinparam ClassBackgroundColor #ffffff
+skinparam ClassBorderColor #8a9793
+skinparam ClassStereotypeFontColor #56635f
+skinparam ParticipantBackgroundColor #ffffff
+skinparam ParticipantBorderColor #8a9793
+skinparam SequenceLifeLineBorderColor #8a9793
+skinparam ActivityBackgroundColor #ffffff
+skinparam ActivityBorderColor #8a9793
+skinparam ActivityDiamondBackgroundColor #ffffff
+skinparam ActivityDiamondBorderColor #0b6e63
+title Boomerang contracts: class diagram
+hide empty members
+
+class ProtectedToken <<bETH, bUSDC>> #d6ece8 {
+  asset: one token per asset
+  settled: account → amount
+  held: id → HeldPayment
+  pendingUnwrap: account → Unwrap
+  --
+  pay(to, amount)
+  payApproved(to, amount, passkeySig)
+  cancel(id)
+  cancelSince(time)
+  cancelTo(recipient)
+  swap(toAsset, amount)
+  wrap(amount)
+  requestUnwrap(amount, passkeySig)
+  finishUnwrap()  after the delay
+  cancelUnwrap(account)
+  balanceOf(account): settled only
+  approve(), permit(): always revert
+}
+
+class HeldPayment <<struct>> {
+  sender
+  receiver
+  amount
+  endsAt
+  terms fixed when sent
+  swappedOnce
+}
+
+class Policy {
+  budgets: key → Budget (in USDC)
+  trusted: owner → address set
+  holdLength: owner → seconds
+  unwrapDelay: fixed
+  pairs: approved swap pairs
+  --
+  check(key, action) → yes | no
+  setBudget(…)  rule keys
+  setTrusted(…)  rule keys
+  optIn(exception)  delayed
+}
+
+class Budget <<struct>> {
+  {field} perWindow (in USDC), window
+  spent: a cancel does not restore it
+  expiry
+  capabilities: pay | swap
+  discretionary, refillOnReview
+}
+
+class KeyRegistry {
+  agentKeys: owner → key set
+  passkey: owner → public key
+  ruleKeys: owner → 3 keys
+  watchers: owner → address set
+  pending: delayed changes
+  --
+  isRuleQuorum(signatures)
+  verifyPasskey(signature)
+  proposeLoosening(change)
+  execute(change)  after delay
+  veto(change)
+  replaceKey(…)  delayed
+}
+
+class UpgradeTimelock {
+  signers
+  delay
+  --
+  queue(newPolicy)
+  execute()  swaps Policy code
+}
+
+class VaultFactory {
+  vaultOf: token → vault
+  --
+  create(token)  one per token, same fixed code every time
+}
+
+class Vault <<ETH vault, USDC vault>> #d6ece8 {
+  asset: one vault per asset
+  reserves
+  depositCap
+  adapters: approved set
+  --
+  mint(owner, amount)
+  burn(owner, amount)
+  swapOut(adapter, toVault, owner, amt)  reverts if received < minimum
+  receiveFor(owner)  measures arrival
+  every entry locked against re-entry
+}
+
+class PriceReference {
+  twap(pool, 30 minutes)
+  minimumOut(in, out, amt, slippage)
+  valueInUsdc(asset, amount)
+}
+
+interface IAdapter {
+  execute(in, amountIn, out) → amountOut
+}
+
+class SwapAdapter {
+  pool
+  --
+  execute(…)
+}
+
+class LendingAdapter {
+  market (later)
+  --
+  execute(…)
+}
+
+ProtectedToken --> Policy : asks
+Policy --> KeyRegistry : reads
+ProtectedToken --> Vault : mints, burns, asks for a swap
+ProtectedToken *-- HeldPayment : holds
+Policy *-- Budget : holds
+UpgradeTimelock --> Policy : replaces code
+VaultFactory --> Vault : creates
+Vault --> PriceReference : asks the minimum
+Vault --> IAdapter : calls
+SwapAdapter ..|> IAdapter
+LendingAdapter ..|> IAdapter
+
+note bottom of Policy
+  Agreed, not yet drawn: the policy is stateless
+  and only answers. Where Budget lives is undecided.
+end note
+@enduml
