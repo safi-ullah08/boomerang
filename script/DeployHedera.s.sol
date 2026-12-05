@@ -24,7 +24,8 @@ contract DeployHedera is Script {
     address constant USDC = 0x0000000000000000000000000000000000001549; // 0.0.5449
     address constant WHBAR = 0x0000000000000000000000000000000000003aD2; // 0.0.15058, the token
     address constant ROUTER = 0x0000000000000000000000000000000000159398; // 0.0.1414040, SaucerSwap V2 SwapRouter
-    address constant POOL = 0x00000000000000000000000000000000008dA700; // 0.0.9283328, USDC/WHBAR 0.3%
+    // 0.0.9283328, USDC/WHBAR 0.3%. Its CREATE2 address: the long-zero form of a contract with one fails from the EVM.
+    address constant POOL = 0x914B98992d7eD602D1f5d9084ECe8160Fc0e741a;
     uint64 constant DELAY = 60;
     uint64 constant UPGRADE_DELAY = 2 days;
 
@@ -87,9 +88,9 @@ contract SetupHedera is Actors {
         address owner = addr("owner");
         address whbar = vm.parseJsonAddress(json, ".whbar");
         vm.startBroadcast(deployerPk);
-        payable(owner).transfer(5 ether); // 5 HBAR for gas: the RPC counts HBAR with 18 decimals
-        payable(addr("agent")).transfer(3 ether);
-        payable(addr("watcher")).transfer(3 ether);
+        payable(owner).transfer(10 ether); // 10 HBAR for gas: the RPC counts HBAR with 18 decimals
+        payable(addr("agent")).transfer(8 ether); // a token-service call costs over 1 HBAR in gas
+        payable(addr("watcher")).transfer(8 ether);
         vm.stopBroadcast();
 
         address[] memory ruleKeys = new address[](3);
