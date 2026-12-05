@@ -7,7 +7,12 @@
 # Steps: one PermissionedResolver for all the names (made through ENS's VerifiableFactory), free MockUSDC for the
 # 28-day rent, commit, wait a minute, register, then set every address in one multicall. Costs well under 0.001
 # Sepolia ETH in gas. Run it again to point the names at new addresses; names already registered are kept.
-# Writes deployments/<chain id>-ens.json, which the owner page reads to show names.
+# Then the two draft records, read on-chain by src/EnsRecords.sol (deployed here once):
+#   ENSIP-28 on boomerang-owner.eth and boomerang-challenge.eth: the agent and the watcher, each with its own signed
+#   consent, so anyone can check who an agent answers to.
+#   ENSIP-31 on the sellers: which tokens each takes. The trusted and API sellers take bUSDC and bETH; the unknown
+#   seller lists only native ETH, so an agent can see it does not take protected tokens.
+# Writes deployments/<chain id>-ens.json, which the pages read.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${RPC_URL:?set RPC_URL}" "${PRIVATE_KEY:?set PRIVATE_KEY}"
@@ -89,8 +94,51 @@ for i in "${!LABELS[@]}"; do
 done
 send "$RESOLVER" "multicall(bytes[])" "[$(IFS=,; echo "${CALLS[*]}")]"
 
+echo "== Records (ENSIP-28, ENSIP-31)"
+D="deployments/$CHAIN.json"
+OLD="deployments/$CHAIN-ens.json"
+RECORDS=$( [ -f "$OLD" ] && jq -r '.records // empty' "$OLD" || true)
+# A new deployment has a new registry: the verifier checks names against it, so it is made again.
+if [ -z "$RECORDS" ] || [ "$(cast code "$RECORDS" --rpc-url "$RPC_URL")" = 0x ] ||
+  [ "$(call "$RECORDS" "registry()(address)" | tr '[:upper:]' '[:lower:]')" != "$(jq -r .registry "$D" | tr '[:upper:]' '[:lower:]')" ]; then
+  # --constructor-args takes every argument after it, so it goes last.
+  RECORDS=$(forge create src/EnsRecords.sol:EnsRecords "${S[@]}" --broadcast --constructor-args "$(jq -r .registry "$D")" |
+    awk '/Deployed to:/ {print $3}')
+fi
+echo "EnsRecords $RECORDS"
+EXPIRES=$(($(date +%s) + 365 * 86400))
+CALLS=()
+# accounts[<chain>] lists the accounts; accounts[<chain>][<account>] holds abi.encode(expiresAt, consent signature).
+owned() { # name, then pairs of address and private key
+  local name=$1 dnsname node list=() a k digest sig
+  dnsname=$(dns "$name") node=$(cast namehash "$name")
+  shift
+  while [ $# -gt 0 ]; do
+    a=$1 k=$2
+    shift 2
+    list+=("$a")
+    digest=$(call "$RECORDS" "consentDigest(bytes32,uint256,address,uint256)(bytes32)" "$node" "$CHAIN" "$a" $EXPIRES)
+    sig=$(cast wallet sign --no-hash "$digest" --private-key "$k")
+    CALLS+=("$(cast calldata "setData(bytes,string,bytes)" "$dnsname" "accounts[$CHAIN][$(tr '[:upper:]' '[:lower:]' <<<"$a")]" \
+      "$(cast abi-encode "f(uint256,bytes)" $EXPIRES "$sig")")")
+  done
+  CALLS+=("$(cast calldata "setData(bytes,string,bytes)" "$dnsname" "accounts[$CHAIN]" "0x$(for a in "${list[@]}"; do printf '%064s' "${a:2}" | tr ' ' 0; done)")")
+  CALLS+=("$(cast calldata "setData(bytes,string,bytes)" "$dnsname" "accounts-chains" "$(cast abi-encode "f(uint256)" "$CHAIN")")")
+}
+owned boomerang-owner.eth "$(addr agent)" "$(key agent)" "$(addr watcher)" "$(key watcher)"
+[ -f "$C" ] && owned boomerang-challenge.eth "$(jq -r .agent "$C")" "$(jq -r .agentKey "$C")" "$(addr watcher)" "$(key watcher)"
+# ERC-7930 v1: version 0001, EVM chain type 0000, the chain id's length and bytes, then 20 and the token (or 00).
+REF=$(printf '%x' "$CHAIN"); [ $((${#REF} % 2)) -eq 1 ] && REF="0$REF"
+erc7930() { printf '00010000%02x%s' $((${#REF} / 2)) "$REF"; if [ -n "${1:-}" ]; then printf '14%s' "$(tr '[:upper:]' '[:lower:]' <<<"${1:2}")"; else printf '00'; fi; }
+PROTECTED="0x$(erc7930 "$(jq -r .bUsdc "$D")")$(erc7930 "$(jq -r .bEth "$D")")"
+for name in boomerang-seller.eth boomerang-api-seller.eth; do
+  CALLS+=("$(cast calldata "setData(bytes,string,bytes)" "$(dns "$name")" payment-preference "$PROTECTED")")
+done
+CALLS+=("$(cast calldata "setData(bytes,string,bytes)" "$(dns boomerang-unknown-seller.eth)" payment-preference "0x$(erc7930)")")
+send "$RESOLVER" "multicall(bytes[])" "[$(IFS=,; echo "${CALLS[*]}")]"
+
 # Read back through the UniversalResolver, the way the policy resolves, and record the names for the owner page.
-OUT="{\"resolver\":\"$RESOLVER\",\"names\":{"
+OUT="{\"resolver\":\"$RESOLVER\",\"records\":\"$RECORDS\",\"names\":{"
 for i in "${!LABELS[@]}"; do
   name="${LABELS[$i]}.eth"
   got=$(call "$UR" "resolve(bytes,bytes)(bytes,address)" "$(dns "$name")" "$(cast calldata "addr(bytes32)" "$(cast namehash "$name")")" | head -1)
@@ -99,3 +147,11 @@ for i in "${!LABELS[@]}"; do
   [ "$i" -lt $((${#LABELS[@]} - 1)) ] && OUT+=","
 done
 echo "$OUT}}" | jq . >"deployments/$CHAIN-ens.json"
+
+echo "== Checked on-chain by EnsRecords"
+# cast swaps any argument ending in .eth for the address it resolves to: encode the calls first to keep the names.
+ask() { call "$RECORDS" "$(cast calldata "$@")" | cast abi-decode "f()(bool)" "$(cat)"; }
+echo "agent answers to boomerang-owner.eth: $(ask "answersTo(string,address)" boomerang-owner.eth "$(addr agent)")"
+echo "watcher watches for boomerang-owner.eth: $(ask "watchesFor(string,address)" boomerang-owner.eth "$(addr watcher)")"
+echo "boomerang-seller.eth takes bUSDC: $(ask "accepts(string,address)" boomerang-seller.eth "$(jq -r .bUsdc "$D")")"
+echo "boomerang-unknown-seller.eth takes bUSDC: $(ask "accepts(string,address)" boomerang-unknown-seller.eth "$(jq -r .bUsdc "$D")")"

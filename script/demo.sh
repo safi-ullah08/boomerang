@@ -87,6 +87,21 @@ echo
 echo "Owner $OWNER, agent $(addr agent), ETH at \$$((USD_PER_ETH / 1000000)) (30-minute average)."
 echo "Budget: 100 USDC a day, 10 of it discretionary. Hold: 3 minutes."
 
+# With names from script/ens.sh for these actors: the agent reads who it answers to (ENSIP-28) and whether each
+# seller takes bETH (ENSIP-31), on-chain through src/EnsRecords.sol, before it pays.
+E="deployments/$CHAIN-ens.json"
+if [ -f "$E" ] && [ "$(jq -r '.names["boomerang-owner.eth"] // empty' "$E" | tr '[:upper:]' '[:lower:]')" = "$(tr '[:upper:]' '[:lower:]' <<<"$OWNER")" ]; then
+  RECORDS=$(jq -r .records "$E")
+  # cast swaps any argument ending in .eth for its address: encode the calls first to keep the names.
+  ask() { cast abi-decode "f()(bool)" "$(cast call --rpc-url "$RPC_URL" "$RECORDS" "$(cast calldata "$@")")"; }
+  echo
+  echo "== The agent checks names before it pays (ENS)"
+  echo "   agent answers to boomerang-owner.eth (registry and name agree, with the agent's consent): $(ask "answersTo(string,address)" boomerang-owner.eth "$(addr agent)")"
+  for n in boomerang-seller.eth boomerang-unknown-seller.eth boomerang-api-seller.eth; do
+    echo "   $n takes bETH: $(ask "accepts(string,address)" "$n" "$BETH")"
+  done
+fi
+
 echo
 echo "== Honest payments"
 step "Agent pays the trusted seller \$20: settles at once" "$AGENT_PK" "$BETH" "pay(address,uint256)" "$SELLER" "$(usd 20)"
