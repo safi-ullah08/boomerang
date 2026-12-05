@@ -6,6 +6,7 @@ import {KeyRegistry} from "../src/KeyRegistry.sol";
 import {Policy} from "../src/Policy.sol";
 import {PriceReference} from "../src/PriceReference.sol";
 import {SwapAdapter} from "../src/SwapAdapter.sol";
+import {UpgradeTimelock} from "../src/UpgradeTimelock.sol";
 import {Vault} from "../src/Vault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 
@@ -32,6 +33,8 @@ contract Deploy is Script {
     address constant POOL = 0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1; // USDC/WETH 0.05%
     /// @notice The demo's wait for a loosening or a key replacement.
     uint64 constant DELAY = 60;
+    /// @notice An upgrade waits two days: longer than the 12-hour unwrap delay, so an owner can leave first.
+    uint64 constant UPGRADE_DELAY = 2 days;
 
     function run() external {
         uint256 pk = vm.envUint("PRIVATE_KEY");
@@ -42,15 +45,27 @@ contract Deploy is Script {
         pools[0] = POOL;
         PriceReference price = new PriceReference(USDC, WETH, pools);
         KeyRegistry reg = new KeyRegistry(DELAY, DELAY);
-        // Adapter, factory and policy each need the next one's address: predict them.
+        // Adapter, factory and policy each need the next one's address: predict them. The factory's tokens ask the
+        // timelock, made after the policy.
         SwapAdapter adapter =
             new SwapAdapter(ROUTER, WETH, address(price), vm.computeCreateAddress(me, vm.getNonce(me) + 1));
         address[] memory adapters = new address[](1);
         adapters[0] = address(adapter);
         VaultFactory factory =
-            new VaultFactory(address(price), adapters, address(reg), vm.computeCreateAddress(me, vm.getNonce(me) + 1));
+            new VaultFactory(address(price), adapters, address(reg), vm.computeCreateAddress(me, vm.getNonce(me) + 2));
         Policy policy = new Policy(address(reg), address(price), address(factory));
-        require(address(adapter.factory()) == address(factory) && factory.policy() == address(policy), "wiring");
+        // ponytail: the upgrade signers are keys derived from the deployer's, like the demo's actors. Real separate
+        // signers, each holding their own key, before anything but a testnet.
+        address[] memory signers = new address[](3);
+        for (uint256 i; i < 3; ++i) {
+            signers[i] = vm.addr(uint256(keccak256(abi.encode(pk, string.concat("upgrade", vm.toString(i))))));
+        }
+        UpgradeTimelock timelock = new UpgradeTimelock(address(policy), signers, 2, UPGRADE_DELAY);
+        require(
+            address(adapter.factory()) == address(factory) && factory.policy() == address(timelock)
+                && timelock.policy() == address(policy),
+            "wiring"
+        );
 
         Vault ethVault = Vault(payable(factory.create(address(0))));
         Vault usdcVault = Vault(payable(factory.create(USDC)));
@@ -61,6 +76,7 @@ contract Deploy is Script {
         string memory k = "deployment";
         vm.serializeAddress(k, "registry", address(reg));
         vm.serializeAddress(k, "policy", address(policy));
+        vm.serializeAddress(k, "timelock", address(timelock));
         vm.serializeAddress(k, "priceReference", address(price));
         vm.serializeAddress(k, "swapAdapter", address(adapter));
         vm.serializeAddress(k, "factory", address(factory));

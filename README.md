@@ -86,7 +86,7 @@ Nineteen rules that must hold in every state. Each one becomes a test, written b
 | 6 | handler `owner_cancel` | `testFuzz_Cancel_DuringHoldReturnsFullAfterFails` |
 | 7 | handler `agent_tryForbidden` | `testFuzz_Invariant7_AgentKeyChangesNothing` |
 | 8 | handler `owner_requestUnwrap`, `receiver_unwrap`, `agent_tryForbidden` | `testFuzz_Invariant8_NoUnwrapWithoutPasskey`, `test_Request_HeldTokens_Reverts` |
-| 9 | By construction: the policy has no mint or release function, and only the token can call the vault | `testFuzz_OnlyTokenCanMintOrBurn`, `test_Spend_RejectsOtherCallers` |
+| 9 | By construction: the policy has no mint or release function, and only the token can call the vault | `testFuzz_OnlyTokenCanMintOrBurn`, `test_Spend_RejectsOtherCallers`, `test_HostilePolicyCannotUnbackTheTokens` (after an upgrade to a policy that answers yes to everything) |
 | 10 | | `testFuzz_Invariant10_ReplacementWaitsAndHonoursVeto` |
 | 11 | handler `agent_swap` | `test_AgentSwapsEthToUsdc_SameOwnerBothVaultsBacked`, `test_Swap_AdapterCannotCreditAnotherOwner` |
 | 12 | handler `agent_swap` (the market pays up to 3% short) | `test_RevertsWhenPairNotApproved`, `test_RevertsBelowMinimum_NothingChanges` |
@@ -226,7 +226,7 @@ The agent's private key below is public. Try to drain the wallet. The live count
 
 ### Sepolia deployment
 
-Deployed with `script/demo.sh`. The addresses are also in [`deployments/11155111.json`](deployments/11155111.json). The contracts are not verified on Etherscan yet.
+Deployed with `script/demo.sh`. The addresses are also in [`deployments/11155111.json`](deployments/11155111.json). The contracts are not verified on Etherscan yet. This deployment predates the UpgradeTimelock (#21): its tokens ask the policy directly and can't be upgraded. A new deploy puts the timelock in front of the policy.
 
 | Contract | Address |
 |---|---|

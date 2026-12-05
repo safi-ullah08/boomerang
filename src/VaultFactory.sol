@@ -14,7 +14,7 @@ contract VaultFactory is IVaultFactory {
     address public immutable priceReference;
     /// @notice The key registry every protected token reads.
     address public immutable registry;
-    /// @notice The policy every protected token asks.
+    /// @notice Where every protected token looks up its policy: the UpgradeTimelock, or a policy that is never upgraded.
     address public immutable policy;
 
     /// @inheritdoc IVaultFactory
@@ -28,7 +28,7 @@ contract VaultFactory is IVaultFactory {
     /// @param priceReference_ The price reference for swap minimums.
     /// @param adapters_ The adapters approved in every vault. Fixed from here on.
     /// @param registry_ The key registry for every protected token.
-    /// @param policy_ The policy for every protected token.
+    /// @param policy_ The UpgradeTimelock, or a policy that is never upgraded.
     // ponytail: adapters are fixed for good; a new adapter means a new factory.
     constructor(address priceReference_, address[] memory adapters_, address registry_, address policy_) {
         priceReference = priceReference_;
