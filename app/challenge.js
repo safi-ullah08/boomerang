@@ -102,6 +102,8 @@ async function boot() {
     $('status').textContent = 'The challenge is not deployed yet.';
     return;
   }
+  // The challenge runs on the deployment it was set up on, kept in its own file once Sepolia is redeployed.
+  if (C.deployment) D = C.deployment;
   $('agent-key').textContent = C.agentKey;
   // ENS names from script/ens.sh, when it has run.
   const E = await get('11155111-ens.json').catch(() => null);
@@ -110,8 +112,9 @@ async function boot() {
   $('agent-addr').innerHTML = show(C.agent);
   // ENSIP-28, checked on-chain by src/EnsRecords.sol: the registry and the wallet's name agree on its agent.
   const owner = ensOf(C.owner);
-  if (E?.records && owner) {
-    const ok = await client.readContract({ address: E.records, abi: parseAbi(['function answersTo(string, address) view returns (bool)']), functionName: 'answersTo', args: [owner, C.agent] }).catch(() => false);
+  const records = D.records ?? E?.records;
+  if (records && owner) {
+    const ok = await client.readContract({ address: records, abi: parseAbi(['function answersTo(string, address) view returns (bool)']), functionName: 'answersTo', args: [owner, C.agent] }).catch(() => false);
     $('agent-addr').innerHTML += ok ? ` <span class="tag tag-ok">answers to ${esc(owner)}, checked on-chain</span>` : '';
   }
   $('owner-addr').innerHTML = show(C.owner);

@@ -226,36 +226,37 @@ The agent's private key below is public. Try to drain the wallet. The live count
 
 ### Sepolia deployment
 
-Deployed with `script/demo.sh`. The addresses are also in [`deployments/11155111.json`](deployments/11155111.json). The contracts are not verified on Etherscan yet. This deployment predates the UpgradeTimelock (#21): its tokens ask the policy directly and can't be upgraded. A new deploy puts the timelock in front of the policy.
+Deployed with `script/demo.sh`. The addresses are also in [`deployments/11155111.json`](deployments/11155111.json). The contracts are not verified on Etherscan yet. The tokens ask the UpgradeTimelock, which forwards to the policy; replacing the policy takes two of three upgrade signers and a two-day wait. The open key challenge above still runs on the first deployment, whose addresses are kept in [`deployments/11155111-challenge.json`](deployments/11155111-challenge.json).
 
 | Contract | Address |
 |---|---|
-| KeyRegistry | [`0xeF0DC9562C58831E981Bb76a1867c9BeDB0F8FEA`](https://sepolia.etherscan.io/address/0xeF0DC9562C58831E981Bb76a1867c9BeDB0F8FEA) |
-| Policy | [`0xf7EDD3f21aDC6666d59dc4DF5f9b2A6f19bb0325`](https://sepolia.etherscan.io/address/0xf7EDD3f21aDC6666d59dc4DF5f9b2A6f19bb0325) |
-| PriceReference | [`0x988C38A26783a5E0C68D6c18d0550023f188e856`](https://sepolia.etherscan.io/address/0x988C38A26783a5E0C68D6c18d0550023f188e856) |
-| SwapAdapter | [`0x8aE2eB328897c1622593089204596eC8503886A1`](https://sepolia.etherscan.io/address/0x8aE2eB328897c1622593089204596eC8503886A1) |
-| VaultFactory | [`0xb25ff3326a095F70bA73Ab08Fb346851F982bD61`](https://sepolia.etherscan.io/address/0xb25ff3326a095F70bA73Ab08Fb346851F982bD61) |
-| bETH vault | [`0x353637453b88Ad3b7222aF8b23Aa01cB14462e76`](https://sepolia.etherscan.io/address/0x353637453b88Ad3b7222aF8b23Aa01cB14462e76) |
-| bETH token | [`0x1e1B24C924EB1DBb789e32a73b1F3C91bfE3b7d8`](https://sepolia.etherscan.io/address/0x1e1B24C924EB1DBb789e32a73b1F3C91bfE3b7d8) |
-| bUSDC vault | [`0xFC8A5D612ec9e2aC13B5EC60b04524E3fdb97D53`](https://sepolia.etherscan.io/address/0xFC8A5D612ec9e2aC13B5EC60b04524E3fdb97D53) |
-| bUSDC token | [`0xE84c6c9Fc5140153EdAb473818d21D56d5915928`](https://sepolia.etherscan.io/address/0xE84c6c9Fc5140153EdAb473818d21D56d5915928) |
-| Junk token (for the junk-swap attack) | [`0x127113b162C82bb8fB72358450F2F3B3245142c9`](https://sepolia.etherscan.io/address/0x127113b162C82bb8fB72358450F2F3B3245142c9) |
+| KeyRegistry | [`0xdB4db1fBE745425bB355ACA1F900124b3943627E`](https://sepolia.etherscan.io/address/0xdB4db1fBE745425bB355ACA1F900124b3943627E) |
+| Policy | [`0x25F4fCEfBD66E777c5C9707AB018Af72CdcC226E`](https://sepolia.etherscan.io/address/0x25F4fCEfBD66E777c5C9707AB018Af72CdcC226E) |
+| UpgradeTimelock | [`0x12Ed0f03ff1ae107Cb315E429976ca1DA13CF364`](https://sepolia.etherscan.io/address/0x12Ed0f03ff1ae107Cb315E429976ca1DA13CF364) |
+| PriceReference | [`0x436EA6421Bb065e000ab9bC77793eA275E0f939E`](https://sepolia.etherscan.io/address/0x436EA6421Bb065e000ab9bC77793eA275E0f939E) |
+| SwapAdapter | [`0xd2595FF8692b498c086e01d5dD7Ca676c1C3ED18`](https://sepolia.etherscan.io/address/0xd2595FF8692b498c086e01d5dD7Ca676c1C3ED18) |
+| VaultFactory | [`0x18D4565fdB91F847549f040e2574C5eaa5Fcc5d4`](https://sepolia.etherscan.io/address/0x18D4565fdB91F847549f040e2574C5eaa5Fcc5d4) |
+| bETH vault | [`0xE5C9b950F22E7BdF1a62556271716303ab3b465A`](https://sepolia.etherscan.io/address/0xE5C9b950F22E7BdF1a62556271716303ab3b465A) |
+| bETH token | [`0x70aeB6D119098A9bF44Ef6e1b06b10fF44E6440E`](https://sepolia.etherscan.io/address/0x70aeB6D119098A9bF44Ef6e1b06b10fF44E6440E) |
+| bUSDC vault | [`0xc33f85C7E6b84bA89627b3bC3B126a6cE1956eD1`](https://sepolia.etherscan.io/address/0xc33f85C7E6b84bA89627b3bC3B126a6cE1956eD1) |
+| bUSDC token | [`0x7901b0196D298A60e1e0f9aFb45f16D53c8465bE`](https://sepolia.etherscan.io/address/0x7901b0196D298A60e1e0f9aFb45f16D53c8465bE) |
+| Junk token (for the junk-swap attack) | [`0xF12009fc58672cc0cd51fb3a1eD0e15AB7C0b0D0`](https://sepolia.etherscan.io/address/0xF12009fc58672cc0cd51fb3a1eD0e15AB7C0b0D0) |
 
 One run of the demo on this deployment, every step a real transaction:
 
 | Step | Transaction |
 |---|---|
-| Agent pays the trusted seller $20: settles at once | [`0x9298898a…`](https://sepolia.etherscan.io/tx/0x9298898a93ac1da10caaef5063ef181b37b24fa151eff612e256686207c9bb7c) |
-| Agent pays an unknown seller $20: held, settled 3 minutes later | [`0x510d265b…`](https://sepolia.etherscan.io/tx/0x510d265be324a0536759e9b792f6a055c6bed56c6392525392ee1648f3089d67) |
-| Agent swaps $20 of bETH for bUSDC on Uniswap | [`0xdd65168d…`](https://sepolia.etherscan.io/tx/0xdd65168de24234f1388653cb418c32ee36371fbbf58f9ea361bf18ddcb042dae) |
-| Agent pays a new API seller $5 from the discretionary budget | [`0x1cdc2bab…`](https://sepolia.etherscan.io/tx/0x1cdc2bab5f84321d7f08ae58e0820be9d3e02ea0f0dfa2346db42f5e3703d294) |
-| Attacker sends everything: fails, `Rejected` | [`0x5f35fa08…`](https://sepolia.etherscan.io/tx/0x5f35fa08f5b006389065f60131003485fb3c47fc3ef145153fef1b9568cc7611) |
-| Attacker's small payments 1 and 2 go through, held | [`0xcef9efc1…`](https://sepolia.etherscan.io/tx/0xcef9efc16528c932cf85755a498ce8c0f82a6b317311dbbb8a07fc6a82bd0f31) |
-| Attacker's small payment 3: budget used up, `Rejected` | [`0x6c7c8c0f…`](https://sepolia.etherscan.io/tx/0x6c7c8c0fad4f729315c48da767c1b6da318eeddac8e212a37ad1ba906cfcb6b8) |
-| Watcher cancels everything sent to the attacker | [`0x62ea762b…`](https://sepolia.etherscan.io/tx/0x62ea762b7a1898b656dc21f0e16e7b2fe37835f44879594dc463561379e36795) |
-| Attacker adds itself to the trusted list: fails, `NotAuthorised` | [`0xbb8daa81…`](https://sepolia.etherscan.io/tx/0xbb8daa816a920ebbab35f9abebc3cffa7ddbe4cdfec3dfb4ea4991354cf67f59) |
-| Attacker unwraps: fails, `Rejected` | [`0xc098d952…`](https://sepolia.etherscan.io/tx/0xc098d9529aab283dc704179ec83407641ba8e9a749b2e25798536d495270a039) |
-| Attacker swaps into its junk token: fails, `Rejected` | [`0xf3237ea9…`](https://sepolia.etherscan.io/tx/0xf3237ea931c174ef9a24d3237c332d3eafb7b8bc7c76567d6d60362b8e30cf4e) |
+| Agent pays the trusted seller $20: settles at once | [`0x686e97c7…`](https://sepolia.etherscan.io/tx/0x686e97c70c5aa0154d79f26d2ceb6fdef637b4f314f095627e669a290d1a479f) |
+| Agent pays an unknown seller $20: held, settled 3 minutes later | [`0x3e67afff…`](https://sepolia.etherscan.io/tx/0x3e67afff3ae9ce2d23c3f05ec1810a64fb7a115d4d74c92ecfe0a0a31de0f02a) |
+| Agent swaps $20 of bETH for bUSDC on Uniswap | [`0xb9f659aa…`](https://sepolia.etherscan.io/tx/0xb9f659aa9ee493a5d0354098db253cc79fb4a46857ac258a3ea1648f4c5b2877) |
+| Agent pays a new API seller $5 from the discretionary budget | [`0xf271880a…`](https://sepolia.etherscan.io/tx/0xf271880a7be21ba98378e56746ac2cf7c4f0ba7ec36bf1ef93ab49805fd2972c) |
+| Attacker sends everything: fails, `Rejected` | [`0x2007bd27…`](https://sepolia.etherscan.io/tx/0x2007bd2767d95b935757d57ae0b3e0fdb283392034b9722779ca14942ae4f50e) |
+| Attacker's small payments 1 and 2 go through, held | [`0x0badbb48…`](https://sepolia.etherscan.io/tx/0x0badbb48c0e224384bc1318f8affbe099160cd4ed049643fad9f25a95c6f20ff) |
+| Attacker's small payment 3: budget used up, `Rejected` | [`0x0b0406f4…`](https://sepolia.etherscan.io/tx/0x0b0406f4b62805e69d5af2eea6cdff062e3b11e3cb7a02f3d195754fc796c2db) |
+| Watcher cancels everything sent to the attacker | [`0x98ca70e9…`](https://sepolia.etherscan.io/tx/0x98ca70e9da4558d7b9a1300332124b064c145a1b975205878534d4691e35d1a2) |
+| Attacker adds itself to the trusted list: fails, `NotAuthorised` | [`0xc23e3bda…`](https://sepolia.etherscan.io/tx/0xc23e3bda2146b17f2debb6b1fdc990719f29f1f439f60baaab4685a2bb311de7) |
+| Attacker unwraps: fails, `Rejected` | [`0x995fb86d…`](https://sepolia.etherscan.io/tx/0x995fb86df84268770b56f8e7b41ec476b52fc98a5fe755ee10e24a45028ce420) |
+| Attacker swaps into its junk token: fails, `Rejected` | [`0xea0366c3…`](https://sepolia.etherscan.io/tx/0xea0366c3faababc56048651d22f276c509e74a11d7b2b8e4bee20f04e0fa0542) |
 
 `src/libraries/` holds math ported from Uniswap v3 under its original licenses (GPL-2.0-or-later and MIT); each file says where it came from.
 
@@ -276,7 +277,7 @@ One run of the demo on this deployment, every step a real transaction:
 
 **Who an agent answers to (ENSIP-28).**
 - **The records:** `boomerang-owner.eth` lists the agent and the watcher in `accounts[11155111]`. Each listing carries the account's own EIP-712 consent, in `accounts[11155111][<account>]`. `boomerang-challenge.eth` lists the published challenge agent and the watcher the same way.
-- **The checks:** [`src/EnsRecords.sol`](src/EnsRecords.sol), deployed at [`0xa4bb438F077bB315137767B8849dC00096c6b9bD`](https://sepolia.etherscan.io/address/0xa4bb438F077bB315137767B8849dC00096c6b9bD), verifies the consents on-chain, by `ecrecover` or ERC-1271, under the draft's two-year limit. `answersTo(ownerName, agentKey)` is true only when the KeyRegistry says the key is the agent of the address the name resolves to, *and* the name lists the key with its consent. `watchesFor` does the same for a watcher. So anyone can check, on Etherscan, who an agent answers to.
+- **The checks:** [`src/EnsRecords.sol`](src/EnsRecords.sol), deployed at [`0xa9db6579c107104bB58AAC72480b76E5888F31CA`](https://sepolia.etherscan.io/address/0xa9db6579c107104bB58AAC72480b76E5888F31CA), verifies the consents on-chain, by `ecrecover` or ERC-1271, under the draft's two-year limit. `answersTo(ownerName, agentKey)` is true only when the KeyRegistry says the key is the agent of the address the name resolves to, *and* the name lists the key with its consent. `watchesFor` does the same for a watcher. So anyone can check, on Etherscan, who an agent answers to.
 
 **Whether a seller takes protected tokens (ENSIP-31).**
 - **The records:** the trusted and API sellers publish a `payment-preference` of bUSDC then bETH on Sepolia, as ERC-7930 addresses. The unknown seller lists only native ETH.
@@ -317,8 +318,7 @@ One run of the demo on this deployment, every step a real transaction:
   - the draft's own ERC-7930 example parses, and a malformed preference reads as none.
 - `test/EnsFork.t.sol` registers a name on a Sepolia fork through the real ENSv2 registrar, sets its address, and checks that the policy resolves it and follows a change. It also writes ENSIP-28 and ENSIP-31 records and checks that `EnsRecords` verifies them (set `SEPOLIA_RPC_URL`).
 
-**Not done yet:**
-- **Old live policy:** the Sepolia deployment above predates trusted names, so trusting a name in the live demo needs a redeploy. Until then the page still resolves and shows names.
+**On the live policy:** the demo owner trusted `boomerang-unknown-seller.eth` by name ([proposed](https://sepolia.etherscan.io/tx/0x53a89f038bb53eb2abfbb22db15691cccb7d8a921cb2f4eee9bcf02e7438bc70), [taken effect](https://sepolia.etherscan.io/tx/0x1f0c9ce07add79bdbbff62b39abc5408d640ff92e78ed02e7c730cd623b71400) after the delay). The agent's next $3 payment to that seller [settled at once](https://sepolia.etherscan.io/tx/0x0cf6963976761fbc17e2dd194eda029869213f90915bb1b2bf63ee9f721f62da), not held and not from the discretionary amount, where its earlier payment had been held. The name was then [removed](https://sepolia.etherscan.io/tx/0x5548e0df77e89c822755766afcde6ee7314abd1b7f80d143feae89f07a0f980b), so the demo's names are as in the table above.
 
 ## How AI was used
 

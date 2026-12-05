@@ -31,7 +31,10 @@ jobs:
       - name: Cancel what breaks the rule
         env:
           WATCHER_KEY: ${{ secrets.WATCHER_KEY }}
-        run: OWNERS=$(jq -r .owner ../deployments/11155111-challenge.json) ONCE=1 node src/watcher.js
+        # The challenge runs on the deployment it was set up on, kept in its own file.
+        run: |
+          jq .deployment ../deployments/11155111-challenge.json > challenge-deployment.json
+          DEPLOYMENT=challenge-deployment.json OWNERS=$(jq -r .owner ../deployments/11155111-challenge.json) ONCE=1 node src/watcher.js
       # ponytail: a top-up, not a relayer. A key holder can send the agent's gas away; that costs the funder testnet
       # ETH, never the owner's protected funds. A relayer if that ever matters.
       - name: Top up the agent's gas
