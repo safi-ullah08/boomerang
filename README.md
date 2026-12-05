@@ -179,6 +179,23 @@ anvil --fork-url <sepolia rpc> --block-time 3
 RPC_URL=http://127.0.0.1:8545 PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 script/demo.sh
 ```
 
+### The watcher
+
+[`watcher/`](watcher) is the off-chain service that cancels while the owner is asleep. Its key is one the owner appointed as a watcher, so all it can do is cancel, which sends money back to its owner.
+
+- **The rule:** cancel any held payment to an address that is not on the owner's trusted list, before its hold ends. When three or more such payments to one receiver turn up together, one `cancelTo` covers them.
+- **Unwraps:** it also cancels any pending unwrap, unless the owner listed itself in `ALLOW_UNWRAPS` first. The watcher can't tell a stolen passkey from the owner.
+- **Restarts:** it saves the last block it checked. After a restart it catches up from there, or from about a day back on its first run.
+- **Running several:** more than one watcher can run for an owner. A cancel another watcher already sent is skipped.
+- **Gas and logs:** it warns when its own gas runs low, and logs every decision as a JSON line with the payment, the rule and the transaction hash.
+
+```sh
+cd watcher && npm ci
+RPC_URL=<rpc> WATCHER_KEY=0x<watcher key> OWNERS=0x<owner>[,0x<owner>] npm start
+npm test                 # the rule's unit tests, also run in CI
+test/e2e.sh              # end to end on a local Sepolia fork (needs Foundry)
+```
+
 ### Sepolia deployment
 
 Deployed with `script/demo.sh`. The addresses are also in [`deployments/11155111.json`](deployments/11155111.json). The contracts are not verified on Etherscan yet.
