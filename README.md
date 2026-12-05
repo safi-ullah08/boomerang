@@ -277,7 +277,7 @@ One run of the demo on this deployment, every step a real transaction:
 
 - **Uniswap:** agent swaps go through a Uniswap v3 pool, with the minimum output set by the protocol, not the agent.
 - **ENS:** the trusted list takes ENS names, resolved live on every payment. Owner names list their agent and watcher with signed consent (ENSIP-28), and sellers publish which tokens they take (ENSIP-31), both checked on-chain. See [ENS](#ens) below.
-- **Hedera:** a guardian agent that watches held payments and cancels suspicious ones.
+- **Hedera:** a guardian agent that watches held payments and cancels suspicious ones. See [The guardian agent](#the-guardian-agent-hedera) below.
 
 ### ENS
 
@@ -332,6 +332,26 @@ One run of the demo on this deployment, every step a real transaction:
 - `test/EnsFork.t.sol` registers a name on a Sepolia fork through the real ENSv2 registrar, sets its address, and checks that the policy resolves it and follows a change. It also writes ENSIP-28 and ENSIP-31 records and checks that `EnsRecords` verifies them (set `SEPOLIA_RPC_URL`).
 
 **On the live policy:** the demo owner trusted `boomerang-unknown-seller.eth` by name ([proposed](https://sepolia.etherscan.io/tx/0x53a89f038bb53eb2abfbb22db15691cccb7d8a921cb2f4eee9bcf02e7438bc70), [taken effect](https://sepolia.etherscan.io/tx/0x1f0c9ce07add79bdbbff62b39abc5408d640ff92e78ed02e7c730cd623b71400) after the delay). The agent's next $3 payment to that seller [settled at once](https://sepolia.etherscan.io/tx/0x0cf6963976761fbc17e2dd194eda029869213f90915bb1b2bf63ee9f721f62da), not held and not from the discretionary amount, where its earlier payment had been held. The name was then [removed](https://sepolia.etherscan.io/tx/0x5548e0df77e89c822755766afcde6ee7314abd1b7f80d143feae89f07a0f980b), so the demo's names are as in the table above.
+
+### The guardian agent (Hedera)
+
+On Hedera the watcher runs in guardian mode (`GUARDIAN=1`). It acts on held payments from the owner's agent key, with three layers, strictest first:
+
+1. **The floor.** Fixed limits set by the owner: a cap per payment (`GUARDIAN_CAPS`) and at most `GUARDIAN_BURST` payments an hour to a receiver the agent has never paid. A payment that breaks one is cancelled, and the model is never asked.
+2. **The scorer.** [`watcher/src/guardian.js`](watcher/src/guardian.js) builds a profile of the spending agent from its past payments: the usual amount and its spread, the receivers it pays, and the hours it pays in. It turns each held payment into numbers: a robust z-score of the amount, the amount as a multiple of the usual one, whether the receiver is new, how many payments came in the last hour, and how common this hour of day is. Then it scores the payment from 0 to 1. Before there is real history, a short synthetic week of payments to the regular sellers warms the profile up.
+3. **The model.** [`watcher/src/model.js`](watcher/src/model.js) gives Claude those numbers and the score. Claude decides whether to cancel and gives a reason that cites the numbers. If no model is available (no API key, an error or a refusal), the score decides at `GUARDIAN_THRESHOLD`.
+
+The guardian only decides what the floor lets through, so a fooled agent can never let past what the floor stops. It reads numbers and booleans only, all computed from on-chain amounts, addresses and times. No address and no text from the chain reaches the model, so there is nothing an attacker can write that it reads. Its key is a watcher key, so the contracts let it do one thing: cancel, which returns the money to the owner.
+
+Each decision is written to a Hedera Consensus Service topic (`HCS_TOPIC`, made with `node watcher/src/hcs.js create`). The entry holds the payment, the numbers, the score, the action, which layer decided and the reason, so the topic is a public, ordered audit trail of every decision. [`watcher/test/guardian-e2e.sh`](watcher/test/guardian-e2e.sh) runs the guardian on a local chain. It lets a usual $15 payment to a new shop through and cancels one five times larger.
+
+**On Hedera testnet.** [`script/DeployHedera.s.sol`](script/DeployHedera.s.sol) deploys the same contracts with two vaults, for WHBAR and SaucerSwap's testnet USDC, both Hedera token service tokens. Prices come from SaucerSwap V2's USDC/WHBAR pool, and swaps go through [`src/SaucerSwapAdapter.sol`](src/SaucerSwapAdapter.sol). SaucerSwap V2 is a Uniswap v3 fork, so the adapter differs only in the router call, which takes a deadline. Every swap test also runs through it. There is no native-HBAR vault, because inside the EVM Hedera counts HBAR in tinybars (8 decimals): HBAR is wrapped first. One command does everything, skipping any step already done: deploy, set up the owner (a $1 daily budget, every payment to a stranger held for three minutes), wrap 20 HBAR, make the HCS topic, and run the demo. In the demo the agent pays $0.05 to a new shop, which is let through, then $0.25 to another new address, which is cancelled:
+
+```bash
+PRIVATE_KEY=0x... ANTHROPIC_API_KEY=... script/hedera.sh
+```
+
+It needs about 100 testnet HBAR at the deployer's 0x address. The faucet at https://portal.hedera.com/faucet gives 100 a day.
 
 ## How AI was used
 

@@ -61,17 +61,7 @@ contract SwapAdapter is IAdapter {
 
         // ponytail: assumes approve returns true, as WETH and USDC do; USDT-style tokens need a safe-approve.
         if (!IWETH(tokenIn).approve(address(router), amountIn)) revert TransferFailed();
-        amountOut = router.exactInputSingle(
-            ISwapRouter.ExactInputSingleParams({
-                tokenIn: tokenIn,
-                tokenOut: tokenOut,
-                fee: IUniswapV3Pool(pool).fee(),
-                recipient: ethOut ? address(this) : to,
-                amountIn: amountIn,
-                amountOutMinimum: 0, // the vault enforces the minimum, not the router
-                sqrtPriceLimitX96: 0
-            })
-        );
+        amountOut = _swap(tokenIn, tokenOut, IUniswapV3Pool(pool).fee(), ethOut ? address(this) : to, amountIn);
         if (IWETH(tokenIn).balanceOf(address(this)) != 0) revert InputLeft();
 
         if (ethOut) {
@@ -79,5 +69,24 @@ contract SwapAdapter is IAdapter {
             (bool ok,) = to.call{value: amountOut}("");
             if (!ok) revert TransferFailed();
         }
+    }
+
+    /// @dev One exact-input swap through the router, for no minimum: the vault enforces it, not the router.
+    function _swap(address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn)
+        internal
+        virtual
+        returns (uint256)
+    {
+        return router.exactInputSingle(
+            ISwapRouter.ExactInputSingleParams({
+                tokenIn: tokenIn,
+                tokenOut: tokenOut,
+                fee: fee,
+                recipient: recipient,
+                amountIn: amountIn,
+                amountOutMinimum: 0,
+                sqrtPriceLimitX96: 0
+            })
+        );
     }
 }

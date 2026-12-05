@@ -11,6 +11,8 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@hashgraph/sdk": "^2.81.0",
     "viem": "^2.58.10"
   }
 }
