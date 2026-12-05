@@ -345,13 +345,31 @@ The guardian only decides what the floor lets through, so a fooled agent can nev
 
 Each decision is written to a Hedera Consensus Service topic (`HCS_TOPIC`, made with `node watcher/src/hcs.js create`). The entry holds the payment, the numbers, the score, the action, which layer decided and the reason, so the topic is a public, ordered audit trail of every decision. [`watcher/test/guardian-e2e.sh`](watcher/test/guardian-e2e.sh) runs the guardian on a local chain. It lets a usual $15 payment to a new shop through and cancels one five times larger.
 
-**On Hedera testnet.** [`script/DeployHedera.s.sol`](script/DeployHedera.s.sol) deploys the same contracts with two vaults, for WHBAR and SaucerSwap's testnet USDC, both Hedera token service tokens. Prices come from SaucerSwap V2's USDC/WHBAR pool, and swaps go through [`src/SaucerSwapAdapter.sol`](src/SaucerSwapAdapter.sol). SaucerSwap V2 is a Uniswap v3 fork, so the adapter differs only in the router call, which takes a deadline. Every swap test also runs through it. There is no native-HBAR vault, because inside the EVM Hedera counts HBAR in tinybars (8 decimals): HBAR is wrapped first. One command does everything, skipping any step already done: deploy, set up the owner (a $1 daily budget, every payment to a stranger held for three minutes), wrap 20 HBAR, make the HCS topic, and run the demo. In the demo the agent pays $0.05 to a new shop, which is let through, then $0.25 to another new address, which is cancelled:
+**On Hedera testnet.** [`script/DeployHedera.s.sol`](script/DeployHedera.s.sol) deploys the same contracts with two vaults, for WHBAR and SaucerSwap's testnet USDC, both Hedera token service tokens. Prices come from SaucerSwap V2's USDC/WHBAR pool, and swaps go through [`src/SaucerSwapAdapter.sol`](src/SaucerSwapAdapter.sol). SaucerSwap V2 is a Uniswap v3 fork, so the adapter differs only in the router call, which takes a deadline. Every swap test also runs through it. There is no native-HBAR vault, because inside the EVM Hedera counts HBAR in tinybars (8 decimals): HBAR is wrapped first. One command does everything, skipping any step already done: deploy, set up the owner (a $1 daily budget, every payment to a stranger held for three minutes), wrap 10 HBAR, make the HCS topic, and run the demo. In the demo the agent pays $0.05 to a new shop, which is let through, then $0.25 to another new address, which is cancelled:
 
 ```bash
 PRIVATE_KEY=0x... ANTHROPIC_API_KEY=... script/hedera.sh
 ```
 
-It needs about 100 testnet HBAR at the deployer's 0x address. The faucet at https://portal.hedera.com/faucet gives 100 a day.
+It needs about 120 testnet HBAR at the deployer's 0x address. The faucet at https://portal.hedera.com/faucet gives 100 a day.
+
+**Live on Hedera testnet** (chain 296). The run is recorded on-chain:
+
+| | |
+|---|---|
+| Guardian decisions (HCS topic) | [`0.0.11745859`](https://hashscan.io/testnet/topic/0.0.11745859) |
+| Let through: $0.05 to a new shop, score 0.25 | HCS message 1 |
+| Cancelled: $0.25 to a new address, five times the usual, score 0.75 | HCS message 2, [cancel transaction](https://hashscan.io/testnet/transaction/0x6acbbeb0d68f27daf57dc7e4c9bd66302a62c0ff018d39c138bbe5e6bcf8d4ee) |
+| KeyRegistry | [`0xe6d1dCe93B86b8F2b27AF435D504810Ec003D6e7`](https://hashscan.io/testnet/contract/0xe6d1dCe93B86b8F2b27AF435D504810Ec003D6e7) |
+| Policy | [`0x8aE2eB328897c1622593089204596eC8503886A1`](https://hashscan.io/testnet/contract/0x8aE2eB328897c1622593089204596eC8503886A1) |
+| UpgradeTimelock | [`0xb25ff3326a095F70bA73Ab08Fb346851F982bD61`](https://hashscan.io/testnet/contract/0xb25ff3326a095F70bA73Ab08Fb346851F982bD61) |
+| PriceReference (SaucerSwap USDC/WHBAR pool) | [`0xe83b5f91c632ad4FCEdE2Aa31D1960bD41Eee823`](https://hashscan.io/testnet/contract/0xe83b5f91c632ad4FCEdE2Aa31D1960bD41Eee823) |
+| SaucerSwapAdapter | [`0x988C38A26783a5E0C68D6c18d0550023f188e856`](https://hashscan.io/testnet/contract/0x988C38A26783a5E0C68D6c18d0550023f188e856) |
+| VaultFactory | [`0xeF0DC9562C58831E981Bb76a1867c9BeDB0F8FEA`](https://hashscan.io/testnet/contract/0xeF0DC9562C58831E981Bb76a1867c9BeDB0F8FEA) |
+| bWHBAR token / vault | [`0xa3EbD1bE6Df9c057c87cC5d1A23F264E3F68d2fF`](https://hashscan.io/testnet/contract/0xa3EbD1bE6Df9c057c87cC5d1A23F264E3F68d2fF) / [`0xCcc8524a47fF4C92C716DE6BE14B8d706E5e9027`](https://hashscan.io/testnet/contract/0xCcc8524a47fF4C92C716DE6BE14B8d706E5e9027) |
+| bUSDC token / vault | [`0xa450419aE81b20A62F49CE24287BD8e588878E19`](https://hashscan.io/testnet/contract/0xa450419aE81b20A62F49CE24287BD8e588878E19) / [`0xbEbf595C1283d805C077C470f85E4e76041f14b8`](https://hashscan.io/testnet/contract/0xbEbf595C1283d805C077C470f85E4e76041f14b8) |
+
+These two decisions were made by the score: no Claude key was set for the run. With `ANTHROPIC_API_KEY` set, `script/hedera.sh demo` runs it again with Claude deciding.
 
 ## How AI was used
 

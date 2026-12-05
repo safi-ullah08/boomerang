@@ -4,7 +4,7 @@
 #   PRIVATE_KEY=0x... script/hedera.sh          # deploy, set up, wrap, make the HCS topic, run the demo
 #   PRIVATE_KEY=0x... script/hedera.sh demo     # the demo again
 #
-# Needs about 100 testnet HBAR at the deployer's 0x address (https://portal.hedera.com/faucet gives 100 a day; a portal
+# Needs about 120 testnet HBAR at the deployer's 0x address (https://portal.hedera.com/faucet gives 100 a day; a portal
 # account gives 1,000). With ANTHROPIC_API_KEY set, Claude decides; without it, the score does.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,7 +20,8 @@ call() { cast call --rpc-url "$RPC_URL" "$@"; }
 F=(--rpc-url "$RPC_URL" --broadcast --skip-simulation --slow -q)
 OWNER=$(addr owner)
 
-if [ ! -f "$D" ]; then
+# The deploy script writes the file before it broadcasts, so a failed deploy leaves one: check for code too.
+if [ ! -f "$D" ] || [ "$(cast code "$(jq -r .registry "$D")" --rpc-url "$RPC_URL")" = 0x ]; then
   echo "== Deploying"
   forge script script/DeployHedera.s.sol --tc DeployHedera "${F[@]}"
 fi
@@ -34,10 +35,11 @@ if [ "$(call "$(jq -r .registry "$D")" "isWatcher(address,address)(bool)" "$OWNE
 fi
 
 if [ "$(call "$BWHBAR" "balanceOf(address)(uint256)" "$OWNER" | cut -d' ' -f1)" = 0 ]; then
-  echo "== Wrapping 20 HBAR for the owner"
-  send --private-key "$(key owner)" "$WHBAR_CONTRACT" "deposit()" --value 20ether
-  send --private-key "$(key owner)" "$WHBAR" "approve(address,uint256)" "$VAULT" 2000000000
-  send --private-key "$(key owner)" "$BWHBAR" "wrap(uint256)" 2000000000 # WHBAR has 8 decimals
+  echo "== Wrapping 10 HBAR for the owner"
+  send --private-key "$PRIVATE_KEY" "$OWNER" --value 15ether # the 10 to wrap, and gas: each call costs over 1 HBAR
+  send --private-key "$(key owner)" "$WHBAR_CONTRACT" "deposit()" --value 10ether
+  send --private-key "$(key owner)" "$WHBAR" "approve(address,uint256)" "$VAULT" 1000000000
+  send --private-key "$(key owner)" "$BWHBAR" "wrap(uint256)" 1000000000 # WHBAR has 8 decimals
 fi
 
 TOPIC_FILE=deployments/296-hcs.txt
