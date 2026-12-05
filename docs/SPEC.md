@@ -376,7 +376,7 @@ Fourteen points are still undecided. The first seven change the contract design,
 - [ ] **Who approves the adapter, pairs and pools.** The adapter is a path into the vault. For the hackathon it can be fixed at deployment.
 - [ ] **A lost passkey.** How it is replaced, most likely with the three rule keys.
 - [ ] **Sellers waiting on the hold.** A seller's first payment from a new buyer is always held, because only the buyer's owner can add the seller to the trusted list. Decide whether that is acceptable for agent services.
-- [ ] **Upgrade signers.** Who they are, how many must sign, and how long the upgrade delay is.
+- [ ] **Upgrade signers.** Who they are, how many must sign, and how long the upgrade delay is. The build: `UpgradeTimelock` takes them as constructor arguments and refuses a threshold below two. The deploy script uses two of three keys derived from the deployer's, with a two-day delay, longer than the 12-hour unwrap delay. That's a testnet stand-in: real signers each hold their own key.
 - [ ] **Identity check at the exit.** Wanted later as a middle ground, and left out of this build. If added, use an outside verification provider so no documents are held, and close the abuse case where a fake dispute freezes a rival's funds.
 - [ ] **Target chain.** Hedera's EVM was the plan for the largest prize, but the swap needs a chain where Uniswap is deployed. Confirm whether one deployment can serve both prizes, or deploy to two chains.
 - [ ] **Uniswap prize requirements.** The Agentic Markets page lists 5,000 dollars with details still to come. Recent events asked for a public repo, a FEEDBACK.md file and a feedback form, and one required the Uniswap API with an API key.
@@ -442,7 +442,7 @@ Two audit points are open, and of the 50 objections raised earlier, 27 are answe
 | Point | Risk | Current position | Status |
 | --- | --- | --- | --- |
 | Swap adapter | It is the only code that moves real assets out of the vault, so a bug there affects every holder | The vault checks the minimum received, the adapter holds nothing after a transaction, and one pair and pool are fixed for the hackathon | Open |
-| Policy upgrade keys | Compromised signers could push policy code that approves every transfer | Several signers with separate keys, plus a proposed delay on upgrades. Signers and delay are not chosen | Open |
+| Policy upgrade keys | Compromised signers could push policy code that approves every transfer | `UpgradeTimelock`: a threshold of at least two signers, and a delay before an upgrade runs. Its only state is the policy address; it has no call into a vault or a token. Signers are not chosen | Partly |
 | Price reference | A dollar budget and a slippage cap both trust a price, and prices can be manipulated | Decided: the pool's time-averaged price over about 30 minutes, with no outside feed. The vault uses it for the swap minimum, less the owner's slippage setting, and for valuing the budget in USDC. A thinly traded pool is easier to move, which is a known limit on testnet | Answered |
 
 **Thresholds**
