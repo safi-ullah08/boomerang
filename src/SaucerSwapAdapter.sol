@@ -32,18 +32,17 @@ contract SaucerSwapAdapter is SwapAdapter {
         override
         returns (uint256)
     {
-        return ISaucerSwapRouter(address(router))
-            .exactInputSingle(
-                ISaucerSwapRouter.ExactInputSingleParams({
-                tokenIn: tokenIn,
-                tokenOut: tokenOut,
-                fee: fee,
-                recipient: recipient,
-                deadline: block.timestamp, // the swap runs in this transaction or not at all
-                amountIn: amountIn,
-                amountOutMinimum: 0, // the vault enforces the minimum, not the router
-                sqrtPriceLimitX96: 0
-            })
-            );
+        ISaucerSwapRouter saucer = ISaucerSwapRouter(address(router));
+        ISaucerSwapRouter.ExactInputSingleParams memory p = ISaucerSwapRouter.ExactInputSingleParams({
+            tokenIn: tokenIn,
+            tokenOut: tokenOut,
+            fee: fee,
+            recipient: recipient,
+            deadline: block.timestamp, // the swap runs in this transaction or not at all
+            amountIn: amountIn,
+            amountOutMinimum: 0, // the vault enforces the minimum, not the router
+            sqrtPriceLimitX96: 0
+        });
+        return saucer.exactInputSingle(p);
     }
 }
