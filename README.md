@@ -267,33 +267,43 @@ One run of the demo on this deployment, every step a real transaction:
 
 ### ENS
 
-**Trusted names, resolved on every payment.** An owner can trust `shop.eth` instead of an address:
-- **How it's stored:** `Policy.setTrustedName` ([`src/Policy.sol`](src/Policy.sol)) stores the name's namehash, computed on-chain from the text.
-- **How it's checked:** `Policy.isTrusted` resolves every trusted name through the ENS registry each time a payment is decided. So the entry follows the name: point `shop.eth` somewhere new and the new address is trusted, the old one isn't.
-- **When a name breaks:** if it stops resolving, or its resolver reverts, payments to it are held. They never revert and never settle.
+**Trusted names, resolved on every payment.** An owner can trust `boomerang-seller.eth` instead of an address:
+- **How it's stored:** `Policy.setTrustedName` ([`src/Policy.sol`](src/Policy.sol)) stores the name's namehash and DNS encoding, both computed on-chain from the text.
+- **How it's checked:** `Policy.isTrusted` resolves every trusted name through ENS's UniversalResolver (`0xeEeE…EeEe`) each time a payment is decided. The resolver handles ENSv2 names and the v1 names still in use, at the same address on mainnet and Sepolia. So the entry follows the name: point it somewhere new and the new address is trusted, the old one isn't.
+- **When a name breaks:** if it doesn't resolve on-chain, its resolver reverts, or it needs an off-chain lookup, payments to it are held. They never revert and never settle.
 - **Changes:** adding a name waits out the loosening delay. Removing one applies at once.
-- **The cap:** 16 names per owner, since each one is resolved on every decision.
+- **The cap:** 8 names per owner, since each one is resolved on every decision.
 
 **Where else:**
-- **Page:** the owner page trusts and pays by ENS name, using the policy's own `resolve` so the page and the contract agree. It shows trusted names in the review queue and the passkey prompt.
+- **Page:** the owner page trusts and pays by ENS name, resolving through the same UniversalResolver. It shows names in the trusted list, the review queue and the passkey prompt. The challenge page shows the wallet's and the agent's names.
 - **Watcher:** it asks `isTrusted`, so it follows names with no change.
 
-**Names for the demo:** [`script/ens.sh`](script/ens.sh) registers `boomerangdemo.eth` and points a subname at each actor: `owner`, `agent`, `watcher`, `seller`, `unknown-seller`, `api-seller`, `challenge` and `challenge-agent`.
+**Names for the demo, live on Sepolia:** [`script/ens.sh`](script/ens.sh) registers one name per actor through the ENSv2 registrar. The v1 registrar is permanently off since ENSv2. All the names share one resolver, `0x5e9c8F9FFd947E60c45345a3ee6d30F5C6e39cC0`. The list is in [`deployments/11155111-ens.json`](deployments/11155111-ens.json).
+
+| Name | Actor |
+|---|---|
+| `boomerang-owner.eth` | the demo owner |
+| `boomerang-agent.eth` | the demo agent |
+| `boomerang-watcher.eth` | the watcher |
+| `boomerang-seller.eth` | the trusted seller |
+| `boomerang-unknown-seller.eth` | a seller off the trusted list |
+| `boomerang-api-seller.eth` | the API seller |
+| `boomerang-challenge.eth` | the open key challenge wallet |
+| `boomerang-challenge-agent.eth` | its published agent key |
 
 **Tests:**
-- `test/Policy.t.sol`, the `TrustedName` tests, against a mock registry:
+- `test/Policy.t.sol`, the `TrustedName`, `DnsEncode` and `ResolveName` tests, against a mock UniversalResolver:
   - a name resolves to the right address;
   - trust moves when the name changes address;
-  - payments are held when a name stops resolving or its resolver breaks;
+  - payments are held when a name stops resolving or the resolver breaks;
   - adding is a loosening and removing a tightening;
   - the list is capped;
-  - the namehash matches ENS.
-- `test/EnsFork.t.sol` runs against the real Sepolia registry and public resolver (set `SEPOLIA_RPC_URL`).
+  - the encodings match ENS.
+- `test/EnsFork.t.sol` registers a name on a Sepolia fork through the real ENSv2 registrar, sets its address, and checks that the policy resolves it and follows a change (set `SEPOLIA_RPC_URL`).
 
-**Not live yet:**
-- **No `.eth` registrations on Sepolia:** the base registrar has no authorized controller right now. `ens.sh` works on a fork where one is authorized, and will work live once ENS turns registrations back on.
-- **Old live policy:** the Sepolia deployment above predates trusted names, so a redeploy is needed for the live demo.
-- **Not built yet:** ENSIP-28 (signed account lists) and ENSIP-31 (payment preferences).
+**Not done yet:**
+- **Old live policy:** the Sepolia deployment above predates trusted names, so trusting a name in the live demo needs a redeploy. Until then the page still resolves and shows names.
+- **Not built:** ENSIP-28 (signed account lists) and ENSIP-31 (payment preferences).
 
 ## How AI was used
 

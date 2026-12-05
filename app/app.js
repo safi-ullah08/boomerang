@@ -42,7 +42,6 @@ const POLICY = parseAbi([
   ...ERRORS,
   'event TrustedSet(address indexed owner, address indexed account, bool trusted)',
   'event TrustedNameSet(address indexed owner, bytes32 indexed node, string name, bool trusted)',
-  'function resolve(bytes32 node) view returns (address)',
   'function setTrustedName(address owner, string name, bool trusted, bytes[] ruleSignatures)',
   'event DiscretionarySpent(address indexed owner, address indexed key, address indexed recipient, uint256 value)',
   'event ReviewCleared(address indexed owner, address indexed key)',
@@ -93,19 +92,32 @@ function loadKeys(secret) {
   derived[keys.agent.address.toLowerCase()] = 'Your agent';
   derived[keys.watcher.address.toLowerCase()] = 'Your watcher';
   book = { ...derived, ...JSON.parse(localStorage.getItem(STORE + 'names') ?? '{}') };
-  $('names').innerHTML = Object.entries(book).map(([a, n]) => `<option value="${esc(n)}">${esc(short(a))}</option>`).join('');
+  // ENS names first: they resolve on-chain, so they work in the trusted list too.
+  $('names').innerHTML = [...Object.entries(ensBook), ...Object.entries(book)].map(([a, n]) => `<option value="${esc(n)}">${esc(short(a))}</option>`).join('');
 }
 
-/** ENS names the policy trusts, by the address each resolves to now: shown before the names kept in this browser. */
-let ens = {};
-const nameOf = (a) => ens[a.toLowerCase()] ?? book[a.toLowerCase()];
+/** ENS names the policy trusts, by the address each resolves to now, then the demo actors' names from
+ * deployments/<chain>-ens.json: both shown before the names kept in this browser. */
+let ens = {}, ensBook = {};
+const nameOf = (a) => ens[a.toLowerCase()] ?? ensBook[a.toLowerCase()] ?? book[a.toLowerCase()];
 const isEnsName = (v) => /\.eth$/i.test(v.trim());
-/** An ENS name resolved the way the policy resolves it, so the page and the contract always agree. */
+/** ENS's UniversalResolver, which the policy also asks: the page and the contract resolve a name the same way. */
+const UR = '0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe';
+const URABI = parseAbi(['function resolve(bytes name, bytes data) view returns (bytes, address)']);
+const ADDR = parseAbi(['function addr(bytes32 node) view returns (address)']);
+const dnsEncode = (name) => `0x${name.split('.').map((l) => { const b = new TextEncoder().encode(l); return b.length.toString(16).padStart(2, '0') + [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); }).join('')}00`;
+/** Zero when the name does not resolve on-chain, as the policy treats it. */
+async function ensAddress(name) {
+  try {
+    const [result] = await client.readContract({ address: UR, abi: URABI, functionName: 'resolve', args: [dnsEncode(name), encodeFunctionData({ abi: ADDR, functionName: 'addr', args: [namehash(name)] })] });
+    return result.length === 66 ? getAddress(`0x${result.slice(26)}`) : ZERO;
+  } catch { return ZERO; }
+}
 async function lookup(input) {
   if (!isEnsName(input)) return resolve(input);
-  const a = await client.readContract({ address: D.policy, abi: POLICY, functionName: 'resolve', args: [namehash(input.trim().toLowerCase())] });
+  const a = await ensAddress(input.trim().toLowerCase());
   if (a === ZERO) throw new Error(`${input} does not resolve to an address`);
-  return getAddress(a);
+  return a;
 }
 /** A name where one exists, the address beside it in small type. */
 const who = (a) => (nameOf(a) ? `${esc(nameOf(a))} <span class="addr" title="${a}">${short(a)}</span>` : `<span class="addr" title="${a}">${short(a)}</span>`);
@@ -289,7 +301,7 @@ async function refresh(blockNumber) {
     const names = new Map();
     for (const l of namesEv) names.set(l.args.node, l.args.trusted ? l.args.name : null);
     const trustedNames = await Promise.all([...names].filter(([, n]) => n).map(async ([node, name]) => ({
-      name, address: await read(D.policy, POLICY, 'resolve', [node]),
+      name, address: await ensAddress(name),
     })));
     ens = Object.fromEntries(trustedNames.filter((n) => n.address !== ZERO).map((n) => [n.address.toLowerCase(), n.name]));
     const payments = await Promise.all(held.map(async (l) => ({
@@ -643,6 +655,10 @@ $('seed-forget').addEventListener('click', () => {
 async function boot() {
   D = await fetch('deployments/11155111.json').then((r) => (r.ok ? r.json() : Promise.reject()))
     .catch(() => fetch('../deployments/11155111.json').then((r) => r.json()));
+  // The demo actors' ENS names, from script/ens.sh. Optional: without it the page shows the names kept here.
+  const E = await fetch('deployments/11155111-ens.json').then((r) => (r.ok ? r.json() : Promise.reject()))
+    .catch(() => fetch('../deployments/11155111-ens.json').then((r) => (r.ok ? r.json() : null))).catch(() => null);
+  if (E) ensBook = Object.fromEntries(Object.entries(E.names).map(([n, a]) => [a.toLowerCase(), n]));
   const secret = localStorage.getItem(STORE + 'seed');
   if (secret) start(secret);
   else {

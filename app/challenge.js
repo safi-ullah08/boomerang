@@ -103,8 +103,12 @@ async function boot() {
     return;
   }
   $('agent-key').textContent = C.agentKey;
-  $('agent-addr').innerHTML = `<a href="${EXPLORER}/address/${C.agent}">${C.agent}</a>`;
-  $('owner-addr').innerHTML = `<a href="${EXPLORER}/address/${C.owner}">${C.owner}</a>`;
+  // ENS names from script/ens.sh, when it has run.
+  const E = await get('11155111-ens.json').catch(() => null);
+  const ensOf = (a) => Object.entries(E?.names ?? {}).find(([, x]) => x.toLowerCase() === a.toLowerCase())?.[0];
+  const show = (a) => `${ensOf(a) ? `${esc(ensOf(a))} ` : ''}<a href="${EXPLORER}/address/${a}">${a}</a>`;
+  $('agent-addr').innerHTML = show(C.agent);
+  $('owner-addr').innerHTML = show(C.owner);
   $('agent-txs').href = `${EXPLORER}/address/${C.agent}`;
   $('copy').addEventListener('click', async () => {
     await navigator.clipboard.writeText(C.agentKey);
