@@ -226,9 +226,9 @@ contract ProtectedToken is IProtectedToken {
 
         _fold(owner);
         if (_settled[owner] < amount + _unwraps[owner].amount) revert InsufficientSettled();
-        Decision decision = policy()
-            .spend(
-                Action({
+        IPolicy currentPolicy = policy();
+        Decision decision = currentPolicy.spend(
+            Action({
                 kind: ActionKind.Swap,
                 key: msg.sender,
                 owner: owner,
@@ -238,7 +238,7 @@ contract ProtectedToken is IProtectedToken {
                 assetOut: toAsset,
                 passkeyApproved: false
             })
-            );
+        );
         if (decision != Decision.Settle) revert Rejected(); // no swap right, pair not approved, or over budget
 
         _settled[owner] -= amount;
@@ -279,9 +279,9 @@ contract ProtectedToken is IProtectedToken {
                 this.unwrapApprovalDigest(UnwrapApproval(msg.sender, address(this), amount, nonce, deadline));
             _usePasskey(msg.sender, digest, nonce, deadline, passkeySig);
         }
-        Decision decision = policy()
-            .check(
-                Action({
+        IPolicy currentPolicy = policy();
+        Decision decision = currentPolicy.check(
+            Action({
                 kind: ActionKind.Unwrap,
                 key: msg.sender,
                 owner: msg.sender,
@@ -291,10 +291,10 @@ contract ProtectedToken is IProtectedToken {
                 assetOut: address(0),
                 passkeyApproved: passkeyApproved
             })
-            );
+        );
         if (decision != Decision.Settle) revert Rejected();
 
-        uint64 readyAt = uint64(block.timestamp) + policy().unwrapDelay();
+        uint64 readyAt = uint64(block.timestamp) + currentPolicy.unwrapDelay();
         _unwraps[msg.sender] = PendingUnwrap({amount: amount, readyAt: readyAt});
         emit UnwrapRequested(msg.sender, amount, readyAt);
     }
@@ -415,9 +415,9 @@ contract ProtectedToken is IProtectedToken {
         // A pending unwrap's amount is set aside and cannot be spent (#7).
         if (_settled[owner] < amount + _unwraps[owner].amount) revert InsufficientSettled();
 
-        Decision decision = policy()
-            .spend(
-                Action({
+        IPolicy currentPolicy = policy();
+        Decision decision = currentPolicy.spend(
+            Action({
                 kind: ActionKind.Pay,
                 key: msg.sender,
                 owner: owner,
@@ -427,13 +427,13 @@ contract ProtectedToken is IProtectedToken {
                 assetOut: address(0),
                 passkeyApproved: passkeyApproved
             })
-            );
+        );
         if (decision == Decision.Reject) revert Rejected();
 
         _settled[owner] -= amount;
         id = ++_lastId;
         // The terms are fixed here: a later rule change or policy upgrade does not touch a running hold.
-        uint64 holdLength = decision == Decision.Hold ? policy().holdLengthOf(owner) : 0;
+        uint64 holdLength = decision == Decision.Hold ? currentPolicy.holdLengthOf(owner) : 0;
         uint64 endsAt = uint64(block.timestamp) + holdLength;
         _payments[id] = HeldPayment({
             sender: owner,
@@ -441,7 +441,7 @@ contract ProtectedToken is IProtectedToken {
             amount: amount,
             sentAt: uint64(block.timestamp),
             endsAt: endsAt,
-            terms: PaymentTerms({holdLength: holdLength, policy: address(policy())}),
+            terms: PaymentTerms({holdLength: holdLength, policy: address(currentPolicy)}),
             swappedOnce: false,
             cancelled: false
         });
