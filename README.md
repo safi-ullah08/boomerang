@@ -196,6 +196,18 @@ npm test                 # the rule's unit tests, also run in CI
 test/e2e.sh              # end to end on a local Sepolia fork (needs Foundry)
 ```
 
+### The owner page
+
+[`app/`](app) is the owner's page, a single static page with no build step: <https://safi-ullah08.github.io/boomerang/>. It reviews held payments with live countdowns and cancels them, cancels everything sent since a given time, protects and unwraps assets, pays with the passkey, sets the budget in one sentence and edits the trusted list. A change that allows more is proposed and shows up under "Waiting to take effect" until the delay passes.
+
+Every key comes from one secret pasted into the page, derived the same way `demo.sh` does, so the demo deployer's key from `local.env` makes the page act as the live demo owner. The passkey is a key in the page, and approving opens a dialog. The secret sits in the browser's storage, so this page is for testnets only.
+
+To run it locally, serve the repository root and open `/app/`:
+
+```sh
+python3 -m http.server 8000   # then http://localhost:8000/app/
+```
+
 ### Sepolia deployment
 
 Deployed with `script/demo.sh`. The addresses are also in [`deployments/11155111.json`](deployments/11155111.json). The contracts are not verified on Etherscan yet.

@@ -72,6 +72,7 @@ contract Deploy is Script {
         vm.serializeAddress(k, "junkVault", address(junkVault));
         vm.serializeAddress(k, "usdc", USDC);
         vm.serializeAddress(k, "weth", WETH);
+        vm.serializeUint(k, "fromBlock", block.number); // where the page starts reading events
         string memory json = vm.serializeUint(k, "delay", DELAY);
         string memory path = string.concat("deployments/", vm.toString(block.chainid), ".json");
         vm.writeJson(json, path);
