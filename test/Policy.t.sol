@@ -8,7 +8,7 @@ import {Vault} from "../src/Vault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {IPolicy} from "../src/interfaces/IPolicy.sol";
 import {Action, ActionKind, Budget, BudgetUsage, Decision, PasskeyPublicKey} from "../src/interfaces/Types.sol";
-import {MockENS, MockResolver} from "./mocks/MockENS.sol";
+import {MockUniversalResolver} from "./mocks/MockUniversalResolver.sol";
 import {MockPriceReference} from "./mocks/MockPriceReference.sol";
 import {MockProtectedToken} from "./mocks/MockProtectedToken.sol";
 
@@ -641,19 +641,33 @@ contract PolicyTest is Test {
 
     // ---------------------------------------------------------------- trusted ENS names (#15)
 
-    MockResolver resolver;
+    MockUniversalResolver ur;
 
-    /// @dev A mock ENS registry at the real registry's address, with "shop.eth" pointing at `seller2`.
+    /// @dev A mock UniversalResolver at the real one's address, with "shop.eth" resolving to `shopAddr`.
     function _ens(address shopAddr) internal returns (bytes32 node) {
-        vm.etch(policy.ENS(), address(new MockENS()).code);
-        resolver = new MockResolver();
+        vm.etch(policy.UNIVERSAL_RESOLVER(), address(new MockUniversalResolver()).code);
+        ur = MockUniversalResolver(policy.UNIVERSAL_RESOLVER());
         node = vm.ensNamehash("shop.eth");
-        MockENS(policy.ENS()).setResolver(node, address(resolver));
-        resolver.setAddr(node, shopAddr);
+        ur.setAddr(node, shopAddr);
     }
 
     function _trustName(string memory name) internal {
         _loosen(abi.encodeCall(policy.setTrustedName, (owner, name, true, new bytes[](0))));
+    }
+
+    function test_DnsEncode() public {
+        assertEq(policy.dnsEncode("shop.eth"), hex"0473686f700365746800");
+        assertEq(policy.dnsEncode("a.bc.eth"), hex"016102626303657468" hex"00");
+        assertEq(policy.dnsEncode(""), hex"00");
+        vm.expectRevert(Policy.InvalidName.selector);
+        policy.dnsEncode("shop..eth");
+    }
+
+    function test_ResolveName_MatchesWhatPaymentsSee() public {
+        address shop = makeAddr("shop");
+        _ens(shop);
+        assertEq(policy.resolveName("shop.eth"), shop);
+        assertEq(policy.resolveName("nobody.eth"), address(0));
     }
 
     function test_Namehash_MatchesEns() public view {
@@ -690,7 +704,7 @@ contract PolicyTest is Test {
         _trustName("shop.eth");
         _setBudget(_budget(100e6));
 
-        resolver.setAddr(node, moved);
+        ur.setAddr(node, moved);
         assertFalse(policy.isTrusted(owner, shop));
         assertTrue(policy.isTrusted(owner, moved));
         _eq(_spend(_agentPay(shop, 10e6)), Decision.Hold);
@@ -704,13 +718,14 @@ contract PolicyTest is Test {
         _trustName("shop.eth");
         _setBudget(_budget(100e6));
 
-        resolver.breakIt();
+        ur.setAddr(node, address(0)); // no record: the UniversalResolver reverts
         assertFalse(policy.isTrusted(owner, shop));
         _eq(_spend(_agentPay(shop, 10e6)), Decision.Hold);
 
-        MockENS(policy.ENS()).setResolver(node, address(0));
+        ur.setAddr(node, shop);
+        ur.breakIt();
+        assertFalse(policy.isTrusted(owner, shop));
         _eq(_spend(_agentPay(shop, 10e6)), Decision.Hold);
-        resolver.setAddr(node, address(0));
         assertFalse(policy.isTrusted(owner, address(0)));
     }
 

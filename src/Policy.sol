@@ -9,8 +9,9 @@ import {IVault} from "./interfaces/IVault.sol";
 import {IProtectedToken} from "./interfaces/IProtectedToken.sol";
 import {Action, ActionKind, Budget, BudgetUsage, Decision} from "./interfaces/Types.sol";
 
-interface IENS {
-    function resolver(bytes32 node) external view returns (address);
+/// @notice ENS's UniversalResolver: one entry point for ENSv2 names and the v1 names it still resolves.
+interface IUniversalResolver {
+    function resolve(bytes calldata name, bytes calldata data) external view returns (bytes memory, address);
 }
 
 interface IAddrResolver {
@@ -33,10 +34,11 @@ contract Policy is IPolicy {
     /// @notice The fixed unwrap delay.
     // ponytail: one delay for everyone, the spec's suggested twelve hours (#7, #22). Per-owner later.
     uint64 public constant UNWRAP_DELAY = 12 hours;
-    /// @notice The ENS registry, at the same address on mainnet and Sepolia. Elsewhere names trust nobody.
-    address public constant ENS = 0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e;
+    /// @notice ENS's UniversalResolver, at the same address on mainnet and Sepolia. It resolves ENSv2 names and the
+    /// v1 names still in use. On a chain without it, names trust nobody.
+    address public constant UNIVERSAL_RESOLVER = 0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe;
     /// @notice Each trusted name is resolved on every payment decision, so the list is short.
-    uint256 public constant MAX_TRUSTED_NAMES = 16;
+    uint256 public constant MAX_TRUSTED_NAMES = 8;
 
     bytes32 internal constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
@@ -47,6 +49,8 @@ contract Policy is IPolicy {
     event TrustedNameSet(address indexed owner, bytes32 indexed node, string name, bool trusted);
     /// @notice The owner already trusts `MAX_TRUSTED_NAMES` names.
     error TooManyNames();
+    /// @notice An empty label, or one longer than 255 bytes.
+    error InvalidName();
     event DiscretionarySpent(address indexed owner, address indexed key, address indexed recipient, uint256 value);
 
     /// @notice Who is who for each owner.
@@ -62,7 +66,13 @@ contract Policy is IPolicy {
     mapping(address owner => mapping(address account => bool)) internal _trusted;
     /// @dev Trusted ENS names, as namehashes. Each is resolved when a payment is decided, so the entry follows the
     /// name: if it points somewhere new, the new address is trusted and the old one is not.
-    mapping(address owner => bytes32[]) internal _trustedNames;
+    mapping(address owner => TrustedName[]) internal _trustedNames;
+
+    /// @dev A trusted name: its namehash, and its DNS encoding, which the UniversalResolver takes.
+    struct TrustedName {
+        bytes32 node;
+        bytes dnsName;
+    }
     /// @inheritdoc IPolicy
     mapping(address owner => mapping(address assetIn => mapping(address assetOut => bool))) public isPairApproved;
 
@@ -228,9 +238,9 @@ contract Policy is IPolicy {
         external
     {
         bytes32 node = namehash(name);
-        bytes32[] storage names = _trustedNames[owner];
+        TrustedName[] storage names = _trustedNames[owner];
         uint256 i;
-        while (i < names.length && names[i] != node) ++i;
+        while (i < names.length && names[i].node != node) ++i;
         bool listed = i < names.length;
         _authorise(
             owner,
@@ -240,7 +250,7 @@ contract Policy is IPolicy {
         );
         if (trusted && !listed) {
             if (names.length == MAX_TRUSTED_NAMES) revert TooManyNames();
-            names.push(node);
+            names.push(TrustedName(node, dnsEncode(name)));
         } else if (!trusted && listed) {
             names[i] = names[names.length - 1];
             names.pop();
@@ -309,31 +319,59 @@ contract Policy is IPolicy {
     /// @dev Trusted by address, or by an ENS name that resolves to `account` right now.
     function isTrusted(address owner, address account) public view returns (bool) {
         if (_trusted[owner][account]) return true;
-        bytes32[] storage names = _trustedNames[owner];
+        if (account == address(0)) return false;
+        TrustedName[] storage names = _trustedNames[owner];
         for (uint256 i; i < names.length; ++i) {
-            if (account != address(0) && resolve(names[i]) == account) return true;
+            if (_resolve(names[i].dnsName, names[i].node) == account) return true;
         }
         return false;
     }
 
     /// @notice The owner's trusted ENS names, as namehashes. `TrustedNameSet` carries each one's text.
-    function trustedNamesOf(address owner) external view returns (bytes32[] memory) {
-        return _trustedNames[owner];
+    function trustedNamesOf(address owner) external view returns (bytes32[] memory nodes) {
+        TrustedName[] storage names = _trustedNames[owner];
+        nodes = new bytes32[](names.length);
+        for (uint256 i; i < names.length; ++i) {
+            nodes[i] = names[i].node;
+        }
     }
 
-    /// @notice The address an ENS node resolves to now, or zero: no ENS on this chain, no resolver, or a resolver
-    /// that reverts.
-    function resolve(bytes32 node) public view returns (address) {
-        if (ENS.code.length == 0) return address(0);
-        try IENS(ENS).resolver(node) returns (address resolver) {
-            if (resolver.code.length == 0) return address(0);
-            try IAddrResolver(resolver).addr(node) returns (address payable a) {
-                return a;
-            } catch {
-                return address(0);
-            }
+    /// @notice The address an ENS name resolves to now, exactly as a payment decision sees it.
+    function resolveName(string calldata name) external view returns (address) {
+        return _resolve(dnsEncode(name), namehash(name));
+    }
+
+    /// @dev Zero when the name does not resolve on-chain: no UniversalResolver here, no resolver, a resolver that
+    /// reverts, or a name that needs an off-chain lookup (the UniversalResolver reverts with OffchainLookup).
+    function _resolve(bytes memory dnsName, bytes32 node) internal view returns (address) {
+        if (UNIVERSAL_RESOLVER.code.length == 0) return address(0);
+        try IUniversalResolver(UNIVERSAL_RESOLVER)
+            .resolve(dnsName, abi.encodeCall(IAddrResolver.addr, (node))) returns (
+            bytes memory result, address
+        ) {
+            if (result.length != 32) return address(0);
+            return abi.decode(result, (address));
         } catch {
             return address(0);
+        }
+    }
+
+    /// @notice The DNS wire encoding of a name, which the UniversalResolver takes: each label prefixed with its length,
+    /// then a zero byte.
+    function dnsEncode(string calldata name) public pure returns (bytes memory out) {
+        bytes calldata b = bytes(name);
+        if (b.length == 0) return hex"00";
+        out = new bytes(b.length + 2);
+        uint256 start;
+        for (uint256 i; i <= b.length; ++i) {
+            if (i < b.length && b[i] != ".") continue;
+            uint256 len = i - start;
+            if (len == 0 || len > 255) revert InvalidName();
+            out[start] = bytes1(uint8(len));
+            for (uint256 j; j < len; ++j) {
+                out[start + 1 + j] = b[start + j];
+            }
+            start = i + 1;
         }
     }
 
