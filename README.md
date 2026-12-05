@@ -98,6 +98,19 @@ Nineteen rules that must hold in every state. Each one becomes a test, written b
 | 18 | handler `agent_pay` | `testFuzz_DiscretionaryNeverExceeded`, `test_Discretionary_RefillsOnlyOnReview` |
 | 19 | handler `watcher_act` | `test_WatcherBatchSkipsPasskeyApproved_OwnerBatchDoesNot`, `test_Cancel_ByWatcher_TokensStaySettled` |
 
+### What is checked symbolically
+
+[`test/symbolic/Symbolic.t.sol`](test/symbolic/Symbolic.t.sol) runs under [Halmos](https://github.com/a16z/halmos): each check holds for every input within its stated bounds, not just the sampled ones a fuzzer tries. It runs the real KeyRegistry, VaultFactory, Vault and ProtectedToken. The policy, the price and the adapter are stand-ins whose answers are themselves symbolic, so the policy can be anything, including a hostile upgrade. Run it with `script/halmos.sh`, which installs Halmos on first use. Invariant 1 takes several minutes; the rest take seconds.
+
+| # | Check | Bounds |
+|---|---|---|
+| 1 | `check_01_SupplyEqualsAssetHeld` | Two holders wrap, then two steps of any wrap, pay, cancel, request or finish unwrap, or swap, under any policy answer and adapter output. Amounts below 2^96, ERC-20 assets only |
+| 6 | `check_06_CancelDuringHoldReturnsAllAfterFails` | One held payment, any hold length and any wait |
+| 14 | `check_14_ApproveAndPermitAlwaysRevert` | Any caller and any arguments |
+| 15 | `check_15_RoundTripOrRevert` | Any adapter output below 2^128, with or without re-entering the vault or crediting another owner |
+
+These are bounded proofs, not formal verification. Longer call sequences, native ETH vaults, the real Policy, the real SwapAdapter and every other invariant are covered only by the fuzz and invariant tests above. Each check was confirmed to fail when the code it covers is broken.
+
 ## Prior work
 
 Boomerang builds on existing ideas. The parts are familiar; what is new, to our knowledge, is putting them on the asset itself, with no judge or platform key, and keeping DeFi usable.
