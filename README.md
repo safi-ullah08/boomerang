@@ -208,6 +208,22 @@ To run it locally, serve the repository root and open `/app/`:
 python3 -m http.server 8000   # then http://localhost:8000/app/
 ```
 
+### The open key challenge
+
+The agent's private key below is public. Try to drain the wallet. The live count is at <https://safi-ullah08.github.io/boomerang/challenge.html>.
+
+```
+0xb70f91d4fa217e520f08ed05dc727bb3bacbe136848a7f19a68d3b7acc7d76bf
+```
+
+**Testnet only.** Never send real funds to this key or to anything it controls.
+
+- **Agent** `0x40e151a63b18249EF13d361dd40d1850E446ED70`, wallet `0x0EE5367aD3774443B42CB8Ed3eE99d139d574CbB`, on Sepolia.
+- **What the key can do:** pay up to $5 a day from the wallet. Nothing is trusted and nothing is paid at once, so every payment is held for 12 hours, and the watcher cancels it. The key cannot swap, unwrap or change a rule.
+- **What it can't stop:** it can use up the day's budget, which blocks the honest agent until the window resets. That's a nuisance, not a loss.
+- **The watcher:** [`challenge.yml`](.github/workflows/challenge.yml) runs it once every 5 minutes on GitHub Actions, then tops up the agent's gas from a separate funder key. Draining the agent's gas costs the funder testnet ETH, never the wallet.
+- **Set it up again:** `forge script script/Challenge.s.sol --tc Challenge --sig "propose()"`, then `"finish()"` after the delay. Use the same flags as `demo.sh`. This writes `deployments/11155111-challenge.json`.
+
 ### Sepolia deployment
 
 Deployed with `script/demo.sh`. The addresses are also in [`deployments/11155111.json`](deployments/11155111.json). The contracts are not verified on Etherscan yet.

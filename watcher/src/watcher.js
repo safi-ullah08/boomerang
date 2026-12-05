@@ -5,7 +5,7 @@
 //
 // Optional: DEPLOYMENT (default ../deployments/11155111.json), STATE_FILE (default state.json), FROM_BLOCK,
 // BATCH_AT (3), POLL_MS (6000), MIN_GAS_ETH (0.002), ALLOW_UNWRAPS (owners whose unwraps are expected),
-// CONFIRMATIONS (2).
+// CONFIRMATIONS (2), ONCE (check up to the head once and exit, for a scheduled run).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createPublicClient, createWalletClient, defineChain, http, parseAbi, parseEther, formatEther, BaseError } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -134,7 +134,9 @@ async function main() {
       }
     } catch (e) {
       console.error('poll failed, retrying:', e.shortMessage ?? e.message);
+      if (env('ONCE')) process.exit(1);
     }
+    if (env('ONCE')) return;
     await new Promise((r) => setTimeout(r, pollMs));
   }
 }
