@@ -6,6 +6,7 @@ import {KeyRegistry} from "../src/KeyRegistry.sol";
 import {Policy} from "../src/Policy.sol";
 import {ProtectedToken} from "../src/ProtectedToken.sol";
 import {SwapAdapter} from "../src/SwapAdapter.sol";
+import {ISaucerSwapRouter, SaucerSwapAdapter} from "../src/SaucerSwapAdapter.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {Vault} from "../src/Vault.sol";
 import {IAdapter} from "../src/interfaces/IAdapter.sol";
@@ -90,10 +91,17 @@ contract MockRouter {
         shortBps = bps;
     }
 
-    function exactInputSingle(ISwapRouter.ExactInputSingleParams calldata p) external payable returns (uint256 out) {
-        require(MockERC20(p.tokenIn).transferFrom(msg.sender, address(this), p.amountIn));
-        out = price.quote(p.tokenIn, p.tokenOut, p.amountIn) * (10_000 - shortBps) / 10_000;
-        MockERC20(p.tokenOut).mint(p.recipient, out); // the test funds the mock WETH with ETH for `withdraw`
+    function exactInputSingle(ISwapRouter.ExactInputSingleParams calldata p) external payable returns (uint256) {
+        return _swap(p.tokenIn, p.tokenOut, p.recipient, p.amountIn);
+    }
+
+    function _swap(address tokenIn, address tokenOut, address recipient, uint256 amountIn)
+        internal
+        returns (uint256 out)
+    {
+        require(MockERC20(tokenIn).transferFrom(msg.sender, address(this), amountIn));
+        out = price.quote(tokenIn, tokenOut, amountIn) * (10_000 - shortBps) / 10_000;
+        MockERC20(tokenOut).mint(recipient, out); // the test funds the mock WETH with ETH for `withdraw`
     }
 }
 
@@ -123,13 +131,15 @@ abstract contract SwapSetup is Test {
 
     function _market() internal virtual;
 
+    function _newAdapter(address factory_) internal virtual returns (SwapAdapter) {
+        return new SwapAdapter(router, weth, price, factory_);
+    }
+
     function setUp() public virtual {
         _market();
         reg = new KeyRegistry(DELAY, 7 days);
         // Adapter, factory and policy each need the next one's address: predict them.
-        adapter = new SwapAdapter(
-            router, weth, price, vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1)
-        );
+        adapter = _newAdapter(vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1));
         address[] memory adapters = new address[](1);
         adapters[0] = address(adapter);
         factory = new VaultFactory(
@@ -204,13 +214,17 @@ contract SwapTest is SwapSetup {
     MockRouter mockRouter;
     MockSwapPrice mockPrice;
 
+    function _newRouter() internal virtual returns (MockRouter) {
+        return new MockRouter(mockPrice);
+    }
+
     function _market() internal override {
         usdc = address(new MockERC20());
         weth = address(new MockWETH());
         mockPrice = new MockSwapPrice(weth, address(new MockUniswapV3Pool(usdc, weth, 0)));
         mockPrice.setRate(usdc, 1e18);
         mockPrice.setRate(weth, 3000e6);
-        mockRouter = new MockRouter(mockPrice);
+        mockRouter = _newRouter();
         router = address(mockRouter);
         price = address(mockPrice);
         vm.deal(weth, 1_000_000 ether); // backs the WETH the mock router mints
@@ -342,5 +356,26 @@ contract SwapTest is SwapSetup {
         assertEq(out, amount * 3000e6 / 1e18);
         assertEq(bEth.balanceOf(owner), wrapped - amount);
         _assertBackedAndAdapterEmpty();
+    }
+}
+
+/// @dev SaucerSwap's router: the same swap, through the Uniswap v3 `SwapRouter` call that takes a deadline.
+contract MockSaucerRouter is MockRouter {
+    constructor(MockSwapPrice price_) MockRouter(price_) {}
+
+    function exactInputSingle(ISaucerSwapRouter.ExactInputSingleParams calldata p) external payable returns (uint256) {
+        require(p.deadline == block.timestamp, "deadline");
+        return _swap(p.tokenIn, p.tokenOut, p.recipient, p.amountIn);
+    }
+}
+
+/// @notice Every swap test again, through the SaucerSwap adapter used on Hedera.
+contract SaucerSwapAdapterTest is SwapTest {
+    function _newRouter() internal override returns (MockRouter) {
+        return new MockSaucerRouter(mockPrice);
+    }
+
+    function _newAdapter(address factory_) internal override returns (SwapAdapter) {
+        return new SaucerSwapAdapter(router, weth, price, factory_);
     }
 }
