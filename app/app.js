@@ -2,7 +2,7 @@
 // them: keccak256(abi.encode(secret, label)). Testnet only.
 import {
   createPublicClient, createWalletClient, http, parseAbi, encodeAbiParameters, encodeFunctionData, keccak256,
-  toFunctionSelector, formatEther, parseEther, formatUnits, parseUnits, isAddress, getAddress, BaseError,
+  toFunctionSelector, formatEther, parseEther, formatUnits, parseUnits, isAddress, getAddress, BaseError, namehash,
 } from 'https://esm.sh/viem@2.58.10';
 import { privateKeyToAccount } from 'https://esm.sh/viem@2.58.10/accounts';
 import { sepolia } from 'https://esm.sh/viem@2.58.10/chains';
@@ -41,6 +41,9 @@ const BUDGET = '(uint256 perWindow, uint64 window, uint256 perPaymentCap, uint64
 const POLICY = parseAbi([
   ...ERRORS,
   'event TrustedSet(address indexed owner, address indexed account, bool trusted)',
+  'event TrustedNameSet(address indexed owner, bytes32 indexed node, string name, bool trusted)',
+  'function resolve(bytes32 node) view returns (address)',
+  'function setTrustedName(address owner, string name, bool trusted, bytes[] ruleSignatures)',
   'event DiscretionarySpent(address indexed owner, address indexed key, address indexed recipient, uint256 value)',
   'event ReviewCleared(address indexed owner, address indexed key)',
   `function budgetOf(address owner, address key) view returns (${BUDGET})`,
@@ -93,7 +96,17 @@ function loadKeys(secret) {
   $('names').innerHTML = Object.entries(book).map(([a, n]) => `<option value="${esc(n)}">${esc(short(a))}</option>`).join('');
 }
 
-const nameOf = (a) => book[a.toLowerCase()];
+/** ENS names the policy trusts, by the address each resolves to now: shown before the names kept in this browser. */
+let ens = {};
+const nameOf = (a) => ens[a.toLowerCase()] ?? book[a.toLowerCase()];
+const isEnsName = (v) => /\.eth$/i.test(v.trim());
+/** An ENS name resolved the way the policy resolves it, so the page and the contract always agree. */
+async function lookup(input) {
+  if (!isEnsName(input)) return resolve(input);
+  const a = await client.readContract({ address: D.policy, abi: POLICY, functionName: 'resolve', args: [namehash(input.trim().toLowerCase())] });
+  if (a === ZERO) throw new Error(`${input} does not resolve to an address`);
+  return getAddress(a);
+}
 /** A name where one exists, the address beside it in small type. */
 const who = (a) => (nameOf(a) ? `${esc(nameOf(a))} <span class="addr" title="${a}">${short(a)}</span>` : `<span class="addr" title="${a}">${short(a)}</span>`);
 function resolve(input) {
@@ -265,13 +278,20 @@ async function refresh(blockNumber) {
       const value = settled > 0n ? await read(D.priceReference, PRICE, 'valueInUsdc', [t.asset, settled]).catch(() => null) : 0n;
       return { t, settled, held, unwrap, value };
     }));
-    const [held, cancelled, trustedEv, disc, cleared] = await Promise.all([
+    const [held, cancelled, trustedEv, disc, cleared, namesEv] = await Promise.all([
       Promise.all([D.bEth, D.bUsdc].map((a) => logs(a, TOKEN, 'PaymentHeld', { sender: owner }))).then((x) => x.flat()),
       Promise.all([D.bEth, D.bUsdc].map((a) => logs(a, TOKEN, 'PaymentCancelled', { sender: owner }))).then((x) => x.flat()),
       logs(D.policy, POLICY, 'TrustedSet', { owner }),
       logs(D.policy, POLICY, 'DiscretionarySpent', { owner }),
       logs(D.policy, POLICY, 'ReviewCleared', { owner }),
+      logs(D.policy, POLICY, 'TrustedNameSet', { owner }).catch(() => []), // a policy from before #15 has no names
     ]);
+    const names = new Map();
+    for (const l of namesEv) names.set(l.args.node, l.args.trusted ? l.args.name : null);
+    const trustedNames = await Promise.all([...names].filter(([, n]) => n).map(async ([node, name]) => ({
+      name, address: await read(D.policy, POLICY, 'resolve', [node]),
+    })));
+    ens = Object.fromEntries(trustedNames.filter((n) => n.address !== ZERO).map((n) => [n.address.toLowerCase(), n.name]));
     const payments = await Promise.all(held.map(async (l) => ({
       t: tokByAddress(l.address), id: l.args.id, receiver: l.args.receiver, amount: l.args.amount, endsAt: Number(l.args.endsAt),
       block: l.blockNumber, status: Number(await read(l.address, TOKEN, 'statusOf', [l.args.id])),
@@ -284,6 +304,7 @@ async function refresh(blockNumber) {
       isWatcher, budget, remaining, tokens, payments: payments.sort((a, b) => Number(b.id) - Number(a.id)),
       cancelled: cancelled.map((l) => ({ t: tokByAddress(l.address), id: l.args.id, receiver: l.args.receiver, amount: l.args.amount, by: l.args.by, block: l.blockNumber })).reverse(),
       trusted: [...trusted.values()].filter(Boolean),
+      trustedNames,
       discretionary: disc.filter((l) => l.blockNumber > lastClear).map((l) => ({ recipient: l.args.recipient, value: l.args.value, block: l.blockNumber })).reverse(),
     };
     render();
@@ -398,8 +419,12 @@ function renderRules() {
     $('b-pay').checked = b.canPay;
     $('b-swap').checked = b.canSwap;
   }
-  $('trusted-body').innerHTML = data.trusted.length ? data.trusted.map((a) => `<tr><td>${esc(nameOf(a) ?? 'No name')}</td>
-    <td><span class="addr" title="${a}">${a}</span></td><td><button class="btn btn-small" data-untrust="${a}">Remove</button></td></tr>`).join('')
+  const byName = data.trustedNames.map((n) => `<tr><td>${esc(n.name)} <span class="tag tag-ok">ENS</span></td>
+    <td>${n.address === ZERO ? '<span class="tag tag-warn">does not resolve: payments to it are held</span>' : `<span class="addr" title="${n.address}">${n.address}</span>`}</td>
+    <td><button class="btn btn-small" data-untrust-name="${esc(n.name)}">Remove</button></td></tr>`);
+  const byAddress = data.trusted.map((a) => `<tr><td>${esc(book[a.toLowerCase()] ?? 'No name')}</td>
+    <td><span class="addr" title="${a}">${a}</span></td><td><button class="btn btn-small" data-untrust="${a}">Remove</button></td></tr>`);
+  $('trusted-body').innerHTML = byName.length + byAddress.length ? [...byName, ...byAddress].join('')
     : '<tr class="empty"><td colspan="3">No one is trusted yet. Payments to trusted addresses settle at once; everyone else is held.</td></tr>';
 }
 
@@ -449,6 +474,8 @@ document.addEventListener('click', async (e) => {
     await busy(b, () => send(`Watcher cancels the ${t.symbol} unwrap`, 'watcher', t.address, TOKEN, 'cancelUnwrap', [owner]));
   } else if (b.dataset.untrust) {
     await busy(b, () => policyChange(`Remove ${nameOf(b.dataset.untrust) ?? short(b.dataset.untrust)} from the trusted list`, 'setTrusted', [owner, b.dataset.untrust, false]));
+  } else if (b.dataset.untrustName) {
+    await busy(b, () => policyChange(`Remove ${b.dataset.untrustName} from the trusted list`, 'setTrustedName', [owner, b.dataset.untrustName, false]));
   } else if (b.dataset.apply) {
     const p = pendingList().find((x) => x.id === b.dataset.apply);
     await busy(b, async () => {
@@ -512,14 +539,14 @@ $('send-form').addEventListener('submit', (e) => {
   busy(e.submitter, async () => {
     const owner = keys.owner.address;
     let to;
-    try { to = resolve($('send-to').value); } catch (err) { return status(err.message, true); }
+    try { to = await lookup($('send-to').value); } catch (err) { return status(err.message, true); }
     const t = tok($('send-token').value);
     const amount = parseUnits($('send-amount').value, t.decimals);
     const trusted = await client.readContract({ address: D.policy, abi: POLICY, functionName: 'isTrusted', args: [owner, to] });
     const name = nameOf(to);
     const ok = await approve(
       `Pay <strong>${name ? esc(name) : 'an address with no name'}</strong> <strong>${fmt(t, amount)}</strong>`,
-      [['To', `<span class="mono">${to}</span>`], ['Trusted', trusted ? 'yes: it settles at once' : '<span class="tag tag-held">no: it will be held</span>'], ['From', who(owner)]],
+      [['To', `<span class="mono">${to}</span>`], ['Trusted', trusted ? `yes: it settles at once${ens[to.toLowerCase()] ? ', by its ENS name, resolved just now' : ''}` : '<span class="tag tag-held">no: it will be held</span>'], ['From', who(owner)]],
     );
     if (!ok) return status('Declined');
     const n = nonce(), deadline = BigInt(now() + 3600);
@@ -572,10 +599,16 @@ $('trust-form').addEventListener('submit', (e) => {
   e.preventDefault();
   busy(e.submitter, async () => {
     const name = $('trust-name').value.trim();
+    const input = $('trust-addr').value.trim();
+    // An ENS name is trusted as a name: the policy resolves it on every payment, so the entry follows the name.
+    if (isEnsName(input)) {
+      try { await lookup(input); } catch (err) { return status(err.message, true); }
+      return policyChange(`Trust ${input.toLowerCase()}`, 'setTrustedName', [keys.owner.address, input.toLowerCase(), true]);
+    }
     let address;
-    try { address = resolve($('trust-addr').value); } catch (err) { return status(err.message, true); }
-    saveName(address, name);
-    await policyChange(`Trust ${name}`, 'setTrusted', [keys.owner.address, address, true]);
+    try { address = resolve(input); } catch (err) { return status(err.message, true); }
+    if (name) saveName(address, name);
+    await policyChange(`Trust ${name || short(address)}`, 'setTrusted', [keys.owner.address, address, true]);
   });
 });
 
