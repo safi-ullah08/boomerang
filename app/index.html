@@ -111,7 +111,7 @@
     <section id="send" class="panel" aria-labelledby="send-h">
       <h2 id="send-h">Pay with the passkey</h2>
       <form id="send-form" class="row">
-        <label class="field grow"><span>To</span><input id="send-to" list="names" required placeholder="a name or 0x…"></label>
+        <label class="field grow"><span>To</span><input id="send-to" list="names" required placeholder="a name, shop.eth or 0x…"></label>
         <label class="field"><span>Amount</span><input id="send-amount" inputmode="decimal" required placeholder="0.0002"></label>
         <label class="field"><span>Token</span><select id="send-token"><option value="eth">bETH</option><option value="usdc">bUSDC</option></select></label>
         <button class="btn btn-primary" type="submit">Review and approve</button>
@@ -145,8 +145,8 @@
         <tbody id="trusted-body"><tr class="skeleton"><td colspan="3">Loading the trusted list</td></tr></tbody>
       </table>
       <form id="trust-form" class="row">
-        <label class="field"><span>Name</span><input id="trust-name" required placeholder="Agent B"></label>
-        <label class="field grow"><span>Address</span><input id="trust-addr" required placeholder="0x…"></label>
+        <label class="field grow"><span>Address or ENS name</span><input id="trust-addr" required placeholder="0x… or shop.eth"></label>
+        <label class="field"><span>Name, for an address</span><input id="trust-name" placeholder="Agent B"></label>
         <button class="btn" type="submit">Trust</button>
       </form>
 

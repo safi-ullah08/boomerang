@@ -103,8 +103,18 @@ async function boot() {
     return;
   }
   $('agent-key').textContent = C.agentKey;
-  $('agent-addr').innerHTML = `<a href="${EXPLORER}/address/${C.agent}">${C.agent}</a>`;
-  $('owner-addr').innerHTML = `<a href="${EXPLORER}/address/${C.owner}">${C.owner}</a>`;
+  // ENS names from script/ens.sh, when it has run.
+  const E = await get('11155111-ens.json').catch(() => null);
+  const ensOf = (a) => Object.entries(E?.names ?? {}).find(([, x]) => x.toLowerCase() === a.toLowerCase())?.[0];
+  const show = (a) => `${ensOf(a) ? `${esc(ensOf(a))} ` : ''}<a href="${EXPLORER}/address/${a}">${a}</a>`;
+  $('agent-addr').innerHTML = show(C.agent);
+  // ENSIP-28, checked on-chain by src/EnsRecords.sol: the registry and the wallet's name agree on its agent.
+  const owner = ensOf(C.owner);
+  if (E?.records && owner) {
+    const ok = await client.readContract({ address: E.records, abi: parseAbi(['function answersTo(string, address) view returns (bool)']), functionName: 'answersTo', args: [owner, C.agent] }).catch(() => false);
+    $('agent-addr').innerHTML += ok ? ` <span class="tag tag-ok">answers to ${esc(owner)}, checked on-chain</span>` : '';
+  }
+  $('owner-addr').innerHTML = show(C.owner);
   $('agent-txs').href = `${EXPLORER}/address/${C.agent}`;
   $('copy').addEventListener('click', async () => {
     await navigator.clipboard.writeText(C.agentKey);

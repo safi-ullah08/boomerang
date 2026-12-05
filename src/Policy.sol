@@ -8,6 +8,7 @@ import {IVaultFactory} from "./interfaces/IVaultFactory.sol";
 import {IVault} from "./interfaces/IVault.sol";
 import {IProtectedToken} from "./interfaces/IProtectedToken.sol";
 import {Action, ActionKind, Budget, BudgetUsage, Decision} from "./interfaces/Types.sol";
+import {EnsLib} from "./libraries/EnsLib.sol";
 
 /// @title Policy
 /// @notice Decides each action: reject, settle at once, or hold. Keeps each owner's budgets, trusted list, hold
@@ -25,12 +26,21 @@ contract Policy is IPolicy {
     /// @notice The fixed unwrap delay.
     // ponytail: one delay for everyone, the spec's suggested twelve hours (#7, #22). Per-owner later.
     uint64 public constant UNWRAP_DELAY = 12 hours;
+    /// @notice ENS's UniversalResolver, at the same address on mainnet and Sepolia. It resolves ENSv2 names and the
+    /// v1 names still in use. On a chain without it, names trust nobody.
+    address public constant UNIVERSAL_RESOLVER = EnsLib.UNIVERSAL_RESOLVER;
+    /// @notice Each trusted name is resolved on every payment decision, so the list is short.
+    uint256 public constant MAX_TRUSTED_NAMES = 8;
 
     bytes32 internal constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     bytes32 internal constant CHANGE_TYPEHASH = keccak256("PolicyChange(address owner,uint256 nonce,bytes32 change)");
 
     /// @notice A discretionary payment settled at once. It is the review queue entry for the owner.
+    /// @notice An ENS name was trusted or stopped being trusted.
+    event TrustedNameSet(address indexed owner, bytes32 indexed node, string name, bool trusted);
+    /// @notice The owner already trusts `MAX_TRUSTED_NAMES` names.
+    error TooManyNames();
     event DiscretionarySpent(address indexed owner, address indexed key, address indexed recipient, uint256 value);
 
     /// @notice Who is who for each owner.
@@ -42,8 +52,17 @@ contract Policy is IPolicy {
 
     /// @notice The owner's next rule change nonce. Each signed change uses one.
     mapping(address owner => uint256) public nonceOf;
-    /// @inheritdoc IPolicy
-    mapping(address owner => mapping(address account => bool)) public isTrusted;
+    /// @dev Trusted by address.
+    mapping(address owner => mapping(address account => bool)) internal _trusted;
+    /// @dev Trusted ENS names, as namehashes. Each is resolved when a payment is decided, so the entry follows the
+    /// name: if it points somewhere new, the new address is trusted and the old one is not.
+    mapping(address owner => TrustedName[]) internal _trustedNames;
+
+    /// @dev A trusted name: its namehash, and its DNS encoding, which the UniversalResolver takes.
+    struct TrustedName {
+        bytes32 node;
+        bytes dnsName;
+    }
     /// @inheritdoc IPolicy
     mapping(address owner => mapping(address assetIn => mapping(address assetOut => bool))) public isPairApproved;
 
@@ -149,7 +168,7 @@ contract Policy is IPolicy {
         if (a.kind == ActionKind.Swap) return (Decision.Settle, value, false);
 
         // 4. Trusted list.
-        if (isTrusted[a.owner][a.recipient]) return (Decision.Settle, value, false);
+        if (isTrusted(a.owner, a.recipient)) return (Decision.Settle, value, false);
 
         // 5. Discretionary amount. It never refills by the clock, only on `clearReview` (invariant 18).
         if (u.discretionarySpent + value <= b.discretionary) return (Decision.Settle, value, true);
@@ -159,7 +178,7 @@ contract Policy is IPolicy {
     }
 
     function _toRecipient(Action calldata a) internal view returns (Decision) {
-        return isTrusted[a.owner][a.recipient] ? Decision.Settle : Decision.Hold;
+        return isTrusted(a.owner, a.recipient) ? Decision.Settle : Decision.Hold;
     }
 
     function _spentInWindow(Budget storage b, BudgetUsage storage u) internal view returns (uint256) {
@@ -196,10 +215,37 @@ contract Policy is IPolicy {
             owner,
             abi.encodeWithSelector(this.setTrusted.selector, owner, account, trusted),
             ruleSignatures,
-            trusted && !isTrusted[owner][account]
+            trusted && !_trusted[owner][account]
         );
-        isTrusted[owner][account] = trusted;
+        _trusted[owner][account] = trusted;
         emit TrustedSet(owner, account, trusted);
+    }
+
+    /// @notice Trust or stop trusting an ENS name, such as "shop.eth". Payments to whatever address it resolves to,
+    /// at the moment of each payment, are treated as trusted. Adding a name is a loosening.
+    /// @dev A name that stops resolving, or whose resolver reverts, trusts nobody: payments to it are held.
+    function setTrustedName(address owner, string calldata name, bool trusted, bytes[] calldata ruleSignatures)
+        external
+    {
+        bytes32 node = namehash(name);
+        TrustedName[] storage names = _trustedNames[owner];
+        uint256 i;
+        while (i < names.length && names[i].node != node) ++i;
+        bool listed = i < names.length;
+        _authorise(
+            owner,
+            abi.encodeWithSelector(this.setTrustedName.selector, owner, name, trusted),
+            ruleSignatures,
+            trusted && !listed
+        );
+        if (trusted && !listed) {
+            if (names.length == MAX_TRUSTED_NAMES) revert TooManyNames();
+            names.push(TrustedName(node, dnsEncode(name)));
+        } else if (!trusted && listed) {
+            names[i] = names[names.length - 1];
+            names.pop();
+        }
+        emit TrustedNameSet(owner, node, name, trusted);
     }
 
     /// @inheritdoc IPolicy
@@ -257,6 +303,47 @@ contract Policy is IPolicy {
     /// @param change The setter call without its signature array: `abi.encodeWithSelector(selector, owner, ...)`.
     function changeDigest(address owner, bytes calldata change) external view returns (bytes32) {
         return _digest(owner, change);
+    }
+
+    /// @inheritdoc IPolicy
+    /// @dev Trusted by address, or by an ENS name that resolves to `account` right now.
+    function isTrusted(address owner, address account) public view returns (bool) {
+        if (_trusted[owner][account]) return true;
+        if (account == address(0)) return false;
+        TrustedName[] storage names = _trustedNames[owner];
+        for (uint256 i; i < names.length; ++i) {
+            if (_resolve(names[i].dnsName, names[i].node) == account) return true;
+        }
+        return false;
+    }
+
+    /// @notice The owner's trusted ENS names, as namehashes. `TrustedNameSet` carries each one's text.
+    function trustedNamesOf(address owner) external view returns (bytes32[] memory nodes) {
+        TrustedName[] storage names = _trustedNames[owner];
+        nodes = new bytes32[](names.length);
+        for (uint256 i; i < names.length; ++i) {
+            nodes[i] = names[i].node;
+        }
+    }
+
+    /// @notice The address an ENS name resolves to now, exactly as a payment decision sees it.
+    function resolveName(string calldata name) external view returns (address) {
+        return _resolve(dnsEncode(name), namehash(name));
+    }
+
+    /// @dev Zero when the name does not resolve on-chain: see EnsLib.
+    function _resolve(bytes memory dnsName, bytes32 node) internal view returns (address) {
+        return EnsLib.addr(dnsName, node);
+    }
+
+    /// @notice The DNS wire encoding of a name, which the UniversalResolver takes.
+    function dnsEncode(string calldata name) public pure returns (bytes memory) {
+        return EnsLib.dnsEncode(name);
+    }
+
+    /// @notice ENSIP-1 namehash. Labels are hashed as given: pass a normalised name.
+    function namehash(string calldata name) public pure returns (bytes32) {
+        return EnsLib.namehash(name);
     }
 
     /// @inheritdoc IPolicy
