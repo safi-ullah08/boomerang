@@ -3,6 +3,7 @@ pragma solidity 0.8.39;
 
 import {Test} from "forge-std/Test.sol";
 import {Policy} from "../src/Policy.sol";
+import {EnsRecords} from "../src/EnsRecords.sol";
 
 interface IETHRegistrar {
     function makeCommitment(
@@ -44,6 +45,7 @@ interface IPermissionedResolver {
 
     function initialize(Grant[] calldata grants, bytes[] calldata calls) external;
     function setAddress(bytes calldata name, uint256 coinType, bytes calldata addressBytes) external;
+    function setData(bytes calldata name, string calldata key, bytes calldata value) external;
 }
 
 /// @notice A trusted name, end to end on a Sepolia fork with the real ENSv2 contracts: registered through the
@@ -88,8 +90,33 @@ contract EnsForkTest is Test {
         address moved = makeAddr("moved");
         IPermissionedResolver(resolver).setAddress(dns, 60, abi.encodePacked(moved));
         assertEq(policy.resolveName("boomerang-fork-test.eth"), moved);
+
+        _checkRecords(policy, resolver, dns);
         vm.stopPrank();
 
         assertEq(policy.resolveName("no-such-name-boomerang.eth"), address(0));
+    }
+
+    function _checkRecords(Policy policy, address resolver, bytes memory dns) internal {
+        // ENSIP-28: the name lists an agent, which signs its consent; EnsRecords verifies it through the real
+        // UniversalResolver. ENSIP-31: the name takes one token on this chain.
+        EnsRecords records = new EnsRecords(address(1));
+        (address agent, uint256 agentPk) = makeAddrAndKey("agent");
+        bytes32 node = policy.namehash("boomerang-fork-test.eth");
+        uint256 expiresAt = block.timestamp + 365 days;
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(agentPk, records.consentDigest(node, block.chainid, agent, expiresAt));
+        string memory list = string.concat("accounts[", vm.toString(block.chainid), "]");
+        IPermissionedResolver(resolver).setData(dns, list, abi.encode(agent));
+        IPermissionedResolver(resolver)
+            .setData(
+                dns,
+                string.concat(list, "[", vm.toLowercase(vm.toString(agent)), "]"),
+                abi.encode(expiresAt, abi.encodePacked(r, s, v))
+            );
+        assertTrue(records.isOwnedAccount("boomerang-fork-test.eth", block.chainid, agent));
+        address token = makeAddr("token");
+        IPermissionedResolver(resolver)
+            .setData(dns, "payment-preference", abi.encodePacked(hex"00010000" hex"03aa36a7" hex"14", token));
+        assertTrue(records.accepts("boomerang-fork-test.eth", token));
     }
 }

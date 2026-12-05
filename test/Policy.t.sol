@@ -3,6 +3,7 @@ pragma solidity 0.8.39;
 
 import {Test, Vm} from "forge-std/Test.sol";
 import {Policy} from "../src/Policy.sol";
+import {EnsLib} from "../src/libraries/EnsLib.sol";
 import {KeyRegistry} from "../src/KeyRegistry.sol";
 import {Vault} from "../src/Vault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
@@ -659,7 +660,7 @@ contract PolicyTest is Test {
         assertEq(policy.dnsEncode("shop.eth"), hex"0473686f700365746800");
         assertEq(policy.dnsEncode("a.bc.eth"), hex"016102626303657468" hex"00");
         assertEq(policy.dnsEncode(""), hex"00");
-        vm.expectRevert(Policy.InvalidName.selector);
+        vm.expectRevert(EnsLib.InvalidName.selector);
         policy.dnsEncode("shop..eth");
     }
 

@@ -8,15 +8,7 @@ import {IVaultFactory} from "./interfaces/IVaultFactory.sol";
 import {IVault} from "./interfaces/IVault.sol";
 import {IProtectedToken} from "./interfaces/IProtectedToken.sol";
 import {Action, ActionKind, Budget, BudgetUsage, Decision} from "./interfaces/Types.sol";
-
-/// @notice ENS's UniversalResolver: one entry point for ENSv2 names and the v1 names it still resolves.
-interface IUniversalResolver {
-    function resolve(bytes calldata name, bytes calldata data) external view returns (bytes memory, address);
-}
-
-interface IAddrResolver {
-    function addr(bytes32 node) external view returns (address payable);
-}
+import {EnsLib} from "./libraries/EnsLib.sol";
 
 /// @title Policy
 /// @notice Decides each action: reject, settle at once, or hold. Keeps each owner's budgets, trusted list, hold
@@ -36,7 +28,7 @@ contract Policy is IPolicy {
     uint64 public constant UNWRAP_DELAY = 12 hours;
     /// @notice ENS's UniversalResolver, at the same address on mainnet and Sepolia. It resolves ENSv2 names and the
     /// v1 names still in use. On a chain without it, names trust nobody.
-    address public constant UNIVERSAL_RESOLVER = 0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe;
+    address public constant UNIVERSAL_RESOLVER = EnsLib.UNIVERSAL_RESOLVER;
     /// @notice Each trusted name is resolved on every payment decision, so the list is short.
     uint256 public constant MAX_TRUSTED_NAMES = 8;
 
@@ -49,8 +41,6 @@ contract Policy is IPolicy {
     event TrustedNameSet(address indexed owner, bytes32 indexed node, string name, bool trusted);
     /// @notice The owner already trusts `MAX_TRUSTED_NAMES` names.
     error TooManyNames();
-    /// @notice An empty label, or one longer than 255 bytes.
-    error InvalidName();
     event DiscretionarySpent(address indexed owner, address indexed key, address indexed recipient, uint256 value);
 
     /// @notice Who is who for each owner.
@@ -341,51 +331,19 @@ contract Policy is IPolicy {
         return _resolve(dnsEncode(name), namehash(name));
     }
 
-    /// @dev Zero when the name does not resolve on-chain: no UniversalResolver here, no resolver, a resolver that
-    /// reverts, or a name that needs an off-chain lookup (the UniversalResolver reverts with OffchainLookup).
+    /// @dev Zero when the name does not resolve on-chain: see EnsLib.
     function _resolve(bytes memory dnsName, bytes32 node) internal view returns (address) {
-        if (UNIVERSAL_RESOLVER.code.length == 0) return address(0);
-        try IUniversalResolver(UNIVERSAL_RESOLVER)
-            .resolve(dnsName, abi.encodeCall(IAddrResolver.addr, (node))) returns (
-            bytes memory result, address
-        ) {
-            if (result.length != 32) return address(0);
-            return abi.decode(result, (address));
-        } catch {
-            return address(0);
-        }
+        return EnsLib.addr(dnsName, node);
     }
 
-    /// @notice The DNS wire encoding of a name, which the UniversalResolver takes: each label prefixed with its length,
-    /// then a zero byte.
-    function dnsEncode(string calldata name) public pure returns (bytes memory out) {
-        bytes calldata b = bytes(name);
-        if (b.length == 0) return hex"00";
-        out = new bytes(b.length + 2);
-        uint256 start;
-        for (uint256 i; i <= b.length; ++i) {
-            if (i < b.length && b[i] != ".") continue;
-            uint256 len = i - start;
-            if (len == 0 || len > 255) revert InvalidName();
-            out[start] = bytes1(uint8(len));
-            for (uint256 j; j < len; ++j) {
-                out[start + 1 + j] = b[start + j];
-            }
-            start = i + 1;
-        }
+    /// @notice The DNS wire encoding of a name, which the UniversalResolver takes.
+    function dnsEncode(string calldata name) public pure returns (bytes memory) {
+        return EnsLib.dnsEncode(name);
     }
 
     /// @notice ENSIP-1 namehash. Labels are hashed as given: pass a normalised name.
-    function namehash(string calldata name) public pure returns (bytes32 node) {
-        bytes calldata b = bytes(name);
-        uint256 end = b.length;
-        for (uint256 i = b.length; i > 0; --i) {
-            if (b[i - 1] == ".") {
-                node = keccak256(abi.encodePacked(node, keccak256(b[i:end])));
-                end = i - 1;
-            }
-        }
-        if (end > 0) node = keccak256(abi.encodePacked(node, keccak256(b[0:end])));
+    function namehash(string calldata name) public pure returns (bytes32) {
+        return EnsLib.namehash(name);
     }
 
     /// @inheritdoc IPolicy
