@@ -8,6 +8,7 @@ import {Vault} from "../src/Vault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {IPolicy} from "../src/interfaces/IPolicy.sol";
 import {Action, ActionKind, Budget, BudgetUsage, Decision, PasskeyPublicKey} from "../src/interfaces/Types.sol";
+import {MockENS, MockResolver} from "./mocks/MockENS.sol";
 import {MockPriceReference} from "./mocks/MockPriceReference.sol";
 import {MockProtectedToken} from "./mocks/MockProtectedToken.sol";
 
@@ -636,5 +637,109 @@ contract PolicyTest is Test {
         b.perWindow = 90e6;
         policy.setBudget(owner, agent, b, _quorum(abi.encodeWithSelector(policy.setBudget.selector, owner, agent, b)));
         assertEq(policy.remaining(owner, agent), 10e6);
+    }
+
+    // ---------------------------------------------------------------- trusted ENS names (#15)
+
+    MockResolver resolver;
+
+    /// @dev A mock ENS registry at the real registry's address, with "shop.eth" pointing at `seller2`.
+    function _ens(address shopAddr) internal returns (bytes32 node) {
+        vm.etch(policy.ENS(), address(new MockENS()).code);
+        resolver = new MockResolver();
+        node = vm.ensNamehash("shop.eth");
+        MockENS(policy.ENS()).setResolver(node, address(resolver));
+        resolver.setAddr(node, shopAddr);
+    }
+
+    function _trustName(string memory name) internal {
+        _loosen(abi.encodeCall(policy.setTrustedName, (owner, name, true, new bytes[](0))));
+    }
+
+    function test_Namehash_MatchesEns() public view {
+        string[4] memory names = ["shop.eth", "pay.shop.eth", "eth", ""];
+        for (uint256 i; i < names.length; ++i) {
+            assertEq(policy.namehash(names[i]), vm.ensNamehash(names[i]), names[i]);
+        }
+    }
+
+    function test_TrustedName_AddedByNameResolvesToTheRightAddress() public {
+        address shop = makeAddr("shop");
+        bytes32 node = _ens(shop);
+        _setBudget(_budget(100e6));
+        _eq(_spend(_agentPay(shop, 40e6)), Decision.Hold);
+
+        _trustName("shop.eth");
+        assertEq(policy.trustedNamesOf(owner)[0], node);
+        assertTrue(policy.isTrusted(owner, shop));
+        _eq(_spend(_agentPay(shop, 40e6)), Decision.Settle);
+    }
+
+    function test_TrustedName_IsALoosening() public {
+        _ens(makeAddr("shop"));
+        bytes memory change = abi.encodeWithSelector(policy.setTrustedName.selector, owner, "shop.eth", true);
+        bytes[] memory sigs = _quorum(change);
+        vm.expectRevert(IPolicy.MustWaitOutDelay.selector);
+        policy.setTrustedName(owner, "shop.eth", true, sigs);
+    }
+
+    function test_TrustedName_FollowsTheNameWhenItsAddressChanges() public {
+        address shop = makeAddr("shop");
+        address moved = makeAddr("moved");
+        bytes32 node = _ens(shop);
+        _trustName("shop.eth");
+        _setBudget(_budget(100e6));
+
+        resolver.setAddr(node, moved);
+        assertFalse(policy.isTrusted(owner, shop));
+        assertTrue(policy.isTrusted(owner, moved));
+        _eq(_spend(_agentPay(shop, 10e6)), Decision.Hold);
+        _eq(_spend(_agentPay(moved, 10e6)), Decision.Settle);
+    }
+
+    /// A name that stops resolving trusts nobody, and a broken resolver never blocks a payment: it is held.
+    function test_TrustedName_StopsResolving_PaymentsAreHeld() public {
+        address shop = makeAddr("shop");
+        bytes32 node = _ens(shop);
+        _trustName("shop.eth");
+        _setBudget(_budget(100e6));
+
+        resolver.breakIt();
+        assertFalse(policy.isTrusted(owner, shop));
+        _eq(_spend(_agentPay(shop, 10e6)), Decision.Hold);
+
+        MockENS(policy.ENS()).setResolver(node, address(0));
+        _eq(_spend(_agentPay(shop, 10e6)), Decision.Hold);
+        resolver.setAddr(node, address(0));
+        assertFalse(policy.isTrusted(owner, address(0)));
+    }
+
+    function test_TrustedName_RemovingIsATighteningAndAppliesAtOnce() public {
+        address shop = makeAddr("shop");
+        _ens(shop);
+        _trustName("shop.eth");
+        bytes memory change = abi.encodeWithSelector(policy.setTrustedName.selector, owner, "shop.eth", false);
+        policy.setTrustedName(owner, "shop.eth", false, _quorum(change));
+        assertFalse(policy.isTrusted(owner, shop));
+        assertEq(policy.trustedNamesOf(owner).length, 0);
+    }
+
+    function test_TrustedName_ListIsCapped() public {
+        _ens(makeAddr("shop"));
+        for (uint256 i; i < policy.MAX_TRUSTED_NAMES(); ++i) {
+            _trustName(string.concat("n", vm.toString(i), ".eth"));
+        }
+        bytes memory change = abi.encode(
+            address(policy), abi.encodeCall(policy.setTrustedName, (owner, "onemore.eth", true, new bytes[](0)))
+        );
+        uint256 id = reg.proposeLoosening(owner, change, _regQuorum(change));
+        vm.warp(block.timestamp + LOOSENING_DELAY);
+        vm.expectRevert();
+        reg.execute(id, change);
+    }
+
+    function test_TrustedName_WithoutEnsOnTheChainTrustsNobody() public {
+        _trustName("shop.eth");
+        assertFalse(policy.isTrusted(owner, makeAddr("shop")));
     }
 }
