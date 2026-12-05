@@ -365,21 +365,26 @@ What has to be true for the count to stay at zero:
 
 ## Open decisions and risks
 
-Fourteen points are still undecided. The first seven change the contract design, so they should be settled before coding starts.
+Most points below were settled by the build; each says what the code does. Four are still open: the owner's own cancel, a lost passkey, the real upgrade signers and an identity check at the exit.
 
-- [ ] **Where the agent's money sits.** Either the agent holds its own allowance of protected tokens, or it has a spending right over the owner's balance.
-- [ ] **Who can cancel a held payment.** Decided: the owner, plus any watcher the owner appoints. Still open: whether the owner cancels with the passkey alone or also with a rule key.
+- [x] **Where the agent's money sits.** Decided: a spending right over the owner's balance. The agent key holds nothing of its own. Each payment it makes is taken from the owner's settled balance and counted against the budget the rule keys set (`Policy.spend`).
+- [x] **Where the spent counter lives.** Decided: in the policy. `spend` both answers and counts, and only a protected token can call it. `check` answers without counting, for unwraps.
+- [x] **What a plain `transfer` does.** Decided: the same as `pay`. It goes through the policy and can be held, so a wallet or contract calling `transfer` gets the same protection.
+- [ ] **Who can cancel a held payment.** Decided: the owner, plus any watcher the owner appoints. A payment the owner approved with the passkey can only be cancelled by the owner. As built, the owner cancels with its own key alone, with no passkey or rule key. Still open: whether that is enough.
 - [x] **Passkey checks on-chain.** Decided: this build uses the fallback, an ordinary second key standing in for the passkey. It runs on any EVM chain. P-256 verification needs the Osaka EVM, and the `verifyPasskey` interface is kept so the real check can replace it later.
-- [ ] **Hold length and budget defaults.** Decided: the hold is twelve hours by default, shortened on screen for the demo. The budget amount and window are not set.
-- [ ] **One budget or one per asset.** Decided: one budget counted in USDC, priced from the pool's time-averaged price over about 30 minutes. A quiet testnet pool gives a thin average, so say so in the demo.
-- [ ] **Limits on swapping.** A hijacked agent can swap back and forth and lose value to fees and bad prices, even inside the slippage cap. Decide whether swaps count against the budget or get their own daily cap.
-- [ ] **Who approves the adapter, pairs and pools.** The adapter is a path into the vault. For the hackathon it can be fixed at deployment.
-- [ ] **A lost passkey.** How it is replaced, most likely with the three rule keys.
-- [ ] **Sellers waiting on the hold.** A seller's first payment from a new buyer is always held, because only the buyer's owner can add the seller to the trusted list. Decide whether that is acceptable for agent services.
-- [ ] **Upgrade signers.** Who they are, how many must sign, and how long the upgrade delay is. The build: `UpgradeTimelock` takes them as constructor arguments and refuses a threshold below two. The deploy script uses two of three keys derived from the deployer's, with a two-day delay, longer than the 12-hour unwrap delay. That's a testnet stand-in: real signers each hold their own key.
+- [x] **Hold length and budget defaults.** Decided: the hold is twelve hours by default (`DEFAULT_HOLD_LENGTH`), and the owner can change it. The demo shortens it to three minutes. There is no default budget: an agent key can spend nothing until the rule keys set one. The demo sets 100 dollars a day on Sepolia and 1 dollar a day on Hedera.
+- [x] **One budget or one per asset.** Decided: one budget counted in USDC, priced from the pool's time-averaged price over 30 minutes. A quiet testnet pool gives a thin average, so say so in the demo.
+- [x] **Limits on swapping.** Decided: a swap counts against the same budget as a payment, at its value in USDC, and needs its own `canSwap` right and an approved pair. A hijacked agent can lose at most the budget to fees and slippage.
+- [x] **What coordinates the two vaults in a swap.** Decided: the source vault. It burns, sends to the adapter, then asks the receiving vault to credit what arrived (`receiveFor`), and reverts unless at least the minimum came back to the same owner. Only another vault from the same factory can call `receiveFor`.
+- [x] **How a held payment carries its hold into the other vault.** Decided for this build: it does not. A held balance cannot be swapped at all. The one swap into a stablecoin during a hold is not built.
+- [x] **Who approves the adapter, pairs and pools.** Decided: fixed at deployment. The factory's adapters and the price reference's pools never change; a new one means a new factory. Each owner approves the pairs its agent may swap, with the rule keys.
+- [ ] **A lost passkey.** Not built. The registry replaces a rule key with the passkey, after a delay and open to veto, but nothing replaces a lost passkey. Most likely the three rule keys, with a longer delay.
+- [x] **Sellers waiting on the hold.** Decided: the owner can opt in to a small discretionary budget that pays sellers outside the trusted list at once. It is zero by default and refills only when the owner reviews (invariant 18). Beyond it, a new seller's first payment is held.
+- [ ] **Upgrade signers.** The build: `UpgradeTimelock` takes them as constructor arguments and refuses a threshold below two. The deploy scripts use two of three keys derived from the deployer's, with a two-day delay, longer than the 12-hour unwrap delay. That is a testnet stand-in. Still open: who the real signers are, each holding their own key.
+- [x] **Unwrap delay.** Decided: twelve hours (`UNWRAP_DELAY`), the same for everyone in this build.
 - [ ] **Identity check at the exit.** Wanted later as a middle ground, and left out of this build. If added, use an outside verification provider so no documents are held, and close the abuse case where a fake dispute freezes a rival's funds.
-- [ ] **Target chain.** Hedera's EVM was the plan for the largest prize, but the swap needs a chain where Uniswap is deployed. Confirm whether one deployment can serve both prizes, or deploy to two chains.
-- [ ] **Uniswap prize requirements.** The Agentic Markets page lists 5,000 dollars with details still to come. Recent events asked for a public repo, a FEEDBACK.md file and a feedback form, and one required the Uniswap API with an API key.
+- [x] **Target chain.** Decided: two deployments. Sepolia for the main build, ENS and Uniswap. Hedera testnet for the guardian agent, swapping through SaucerSwap.
+- [x] **Uniswap prize requirements.** Decided: a public repo, a FEEDBACK.md file, the Uniswap feedback form with a link to it, and a README pointing to the contracts and lines that use Uniswap.
 
 **One vault per asset**
 
