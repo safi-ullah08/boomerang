@@ -101,3 +101,9 @@ dialog h2 { font-size: var(--text-lg); font-weight: 600; }
 .pk-detail dd { margin: 0; overflow-wrap: anywhere; }
 
 @media (max-width: 40rem) { .grid { display: block; overflow-x: auto; } }
+
+/* The challenge page */
+.key { padding: var(--space-sm); background: var(--color-paper); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); overflow-wrap: anywhere; }
+.note.warn { color: var(--color-warn); }
+.grid th[scope="row"] { font-weight: 400; color: var(--color-ink); border-bottom: var(--rule-hair) solid var(--color-rule); }
+.grid .big { font-size: var(--text-xl); font-weight: 600; }
