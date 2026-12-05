@@ -262,7 +262,7 @@ One run of the demo on this deployment, every step a real transaction:
 ## Sponsor integrations (planned)
 
 - **Uniswap:** agent swaps go through a Uniswap v3 pool, with the minimum output set by the protocol, not the agent.
-- **ENS:** the trusted list takes ENS names, resolved live on every payment. See [ENS](#ens) below.
+- **ENS:** the trusted list takes ENS names, resolved live on every payment. Owner names list their agent and watcher with signed consent (ENSIP-28), and sellers publish which tokens they take (ENSIP-31), both checked on-chain. See [ENS](#ens) below.
 - **Hedera:** a guardian agent that watches held payments and cancels suspicious ones.
 
 ### ENS
@@ -274,11 +274,20 @@ One run of the demo on this deployment, every step a real transaction:
 - **Changes:** adding a name waits out the loosening delay. Removing one applies at once.
 - **The cap:** 8 names per owner, since each one is resolved on every decision.
 
+**Who an agent answers to (ENSIP-28).**
+- **The records:** `boomerang-owner.eth` lists the agent and the watcher in `accounts[11155111]`. Each listing carries the account's own EIP-712 consent, in `accounts[11155111][<account>]`. `boomerang-challenge.eth` lists the published challenge agent and the watcher the same way.
+- **The checks:** [`src/EnsRecords.sol`](src/EnsRecords.sol), deployed at [`0xa4bb438F077bB315137767B8849dC00096c6b9bD`](https://sepolia.etherscan.io/address/0xa4bb438F077bB315137767B8849dC00096c6b9bD), verifies the consents on-chain, by `ecrecover` or ERC-1271, under the draft's two-year limit. `answersTo(ownerName, agentKey)` is true only when the KeyRegistry says the key is the agent of the address the name resolves to, *and* the name lists the key with its consent. `watchesFor` does the same for a watcher. So anyone can check, on Etherscan, who an agent answers to.
+
+**Whether a seller takes protected tokens (ENSIP-31).**
+- **The records:** the trusted and API sellers publish a `payment-preference` of bUSDC then bETH on Sepolia, as ERC-7930 addresses. The unknown seller lists only native ETH.
+- **The checks:** `EnsRecords.paymentPreference(name)` parses the record, and `accepts(name, token)` answers for one token. A malformed record reads as no preference, as the draft says.
+- **Where it's used:** `demo.sh` has the agent read these before it pays, and the owner page shows the answer in the passkey prompt.
+
 **Where else:**
-- **Page:** the owner page trusts and pays by ENS name, resolving through the same UniversalResolver. It shows names in the trusted list, the review queue and the passkey prompt. The challenge page shows the wallet's and the agent's names.
+- **Page:** the owner page trusts and pays by ENS name, resolving through the same UniversalResolver. It shows names in the trusted list, the review queue and the passkey prompt. The keys panel shows whether the owner's name lists the agent and watcher, with consent. The challenge page shows the names, and that the agent answers to `boomerang-challenge.eth`, checked on-chain.
 - **Watcher:** it asks `isTrusted`, so it follows names with no change.
 
-**Names for the demo, live on Sepolia:** [`script/ens.sh`](script/ens.sh) registers one name per actor through the ENSv2 registrar. The v1 registrar is permanently off since ENSv2. All the names share one resolver, `0x5e9c8F9FFd947E60c45345a3ee6d30F5C6e39cC0`. The list is in [`deployments/11155111-ens.json`](deployments/11155111-ens.json).
+**Names for the demo, live on Sepolia:** [`script/ens.sh`](script/ens.sh) registers one name per actor through the ENSv2 registrar, deploys `EnsRecords` and writes the ENSIP-28 and ENSIP-31 records. The v1 registrar is permanently off since ENSv2. All the names share one resolver, `0x5e9c8F9FFd947E60c45345a3ee6d30F5C6e39cC0`. The list is in [`deployments/11155111-ens.json`](deployments/11155111-ens.json).
 
 | Name | Actor |
 |---|---|
@@ -299,11 +308,17 @@ One run of the demo on this deployment, every step a real transaction:
   - adding is a loosening and removing a tightening;
   - the list is capped;
   - the encodings match ENS.
-- `test/EnsFork.t.sol` registers a name on a Sepolia fork through the real ENSv2 registrar, sets its address, and checks that the policy resolves it and follows a change (set `SEPOLIA_RPC_URL`).
+- `test/EnsRecords.t.sol`, 12 tests:
+  - the consent digest matches the draft's published Sepolia domain separator;
+  - consents must come from the account itself, be current and last at most two years;
+  - smart accounts consent through ERC-1271;
+  - a malformed record never reverts;
+  - `answersTo` needs the registry and the name to agree;
+  - the draft's own ERC-7930 example parses, and a malformed preference reads as none.
+- `test/EnsFork.t.sol` registers a name on a Sepolia fork through the real ENSv2 registrar, sets its address, and checks that the policy resolves it and follows a change. It also writes ENSIP-28 and ENSIP-31 records and checks that `EnsRecords` verifies them (set `SEPOLIA_RPC_URL`).
 
 **Not done yet:**
 - **Old live policy:** the Sepolia deployment above predates trusted names, so trusting a name in the live demo needs a redeploy. Until then the page still resolves and shows names.
-- **Not built:** ENSIP-28 (signed account lists) and ENSIP-31 (payment preferences).
 
 ## How AI was used
 

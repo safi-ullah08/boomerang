@@ -106,6 +106,32 @@ const UR = '0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe';
 const URABI = parseAbi(['function resolve(bytes name, bytes data) view returns (bytes, address)']);
 const ADDR = parseAbi(['function addr(bytes32 node) view returns (address)']);
 const dnsEncode = (name) => `0x${name.split('.').map((l) => { const b = new TextEncoder().encode(l); return b.length.toString(16).padStart(2, '0') + [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); }).join('')}00`;
+/** src/EnsRecords.sol: ENSIP-28 (who an agent answers to) and ENSIP-31 (what a name takes), checked on-chain. */
+let RECORDS = null;
+const RECORDS_ABI = parseAbi([
+  'function answersTo(string ownerName, address agentKey) view returns (bool)',
+  'function watchesFor(string ownerName, address watcher) view returns (bool)',
+  'function paymentPreference(string name) view returns (uint256[] chainIds, address[] assets)',
+]);
+const ensNameOf = (a) => ens[a.toLowerCase()] ?? ensBook[a.toLowerCase()];
+/** The ENSIP-28 check for one of this owner's keys, as a short phrase, or '' when the owner has no ENS name. */
+async function vouched(fn, key) {
+  const name = ensNameOf(keys.owner.address);
+  if (!RECORDS || !name) return '';
+  const ok = await client.readContract({ address: RECORDS, abi: RECORDS_ABI, functionName: fn, args: [name, key] }).catch(() => false);
+  return ok ? `<span class="tag tag-ok">listed by ${esc(name)}, with its consent</span>` : `<span class="tag tag-warn">not listed by ${esc(name)}</span>`;
+}
+/** The recipient's ENSIP-31 payment preference for `t`, as a short phrase for the passkey prompt. */
+async function preference(to, t) {
+  const name = ensNameOf(to);
+  if (!RECORDS || !name) return 'no ENS name, so no published preference';
+  const [chainIds, assets] = await client.readContract({ address: RECORDS, abi: RECORDS_ABI, functionName: 'paymentPreference', args: [name] }).catch(() => [[], []]);
+  const here = assets.filter((_, i) => chainIds[i] === BigInt(sepolia.id));
+  if (!here.length) return `${esc(name)} publishes no preference`;
+  if (here.some((a) => a.toLowerCase() === t.address.toLowerCase())) return `yes: ${esc(name)} lists ${t.symbol}`;
+  const names = here.map((a) => (a === ZERO ? 'native ETH' : a.toLowerCase() === D.bEth.toLowerCase() ? 'bETH' : a.toLowerCase() === D.bUsdc.toLowerCase() ? 'bUSDC' : short(a)));
+  return `<span class="tag tag-warn">not listed: ${esc(name)} prefers ${esc(names.join(', '))}</span>`;
+}
 /** Zero when the name does not resolve on-chain, as the policy treats it. */
 async function ensAddress(name) {
   try {
@@ -317,6 +343,8 @@ async function refresh(blockNumber) {
       cancelled: cancelled.map((l) => ({ t: tokByAddress(l.address), id: l.args.id, receiver: l.args.receiver, amount: l.args.amount, by: l.args.by, block: l.blockNumber })).reverse(),
       trusted: [...trusted.values()].filter(Boolean),
       trustedNames,
+      vouchAgent: await vouched('answersTo', agent),
+      vouchWatcher: await vouched('watchesFor', keys.watcher.address),
       discretionary: disc.filter((l) => l.blockNumber > lastClear).map((l) => ({ recipient: l.args.recipient, value: l.args.value, block: l.blockNumber })).reverse(),
     };
     render();
@@ -350,8 +378,8 @@ function renderKeys() {
   const d = data;
   const rows = [
     ['Owner', keys.owner.address, d.ethOwner, 'Holds the money, pays gas, cancels', ''],
-    ['Agent', keys.agent.address, d.ethAgent, d.agentAdded ? 'Spends within the budget' : 'Not added yet', d.agentAdded ? 'top-agent' : 'add-agent'],
-    ['Watcher', keys.watcher.address, d.ethWatcher, d.isWatcher ? 'Can only cancel' : 'Not appointed', 'top-watcher'],
+    ['Agent', keys.agent.address, d.ethAgent, `${d.agentAdded ? 'Spends within the budget' : 'Not added yet'} ${d.vouchAgent ?? ''}`, d.agentAdded ? 'top-agent' : 'add-agent'],
+    ['Watcher', keys.watcher.address, d.ethWatcher, `${d.isWatcher ? 'Can only cancel' : 'Not appointed'} ${d.vouchWatcher ?? ''}`, 'top-watcher'],
     ['Passkey', keys.passkey.address, null, 'Approves one payment or unwrap at a time', ''],
     ['Rule keys', keys.rule0.address, null, 'Two of three sign every rule change', ''],
   ];
@@ -554,11 +582,14 @@ $('send-form').addEventListener('submit', (e) => {
     try { to = await lookup($('send-to').value); } catch (err) { return status(err.message, true); }
     const t = tok($('send-token').value);
     const amount = parseUnits($('send-amount').value, t.decimals);
-    const trusted = await client.readContract({ address: D.policy, abi: POLICY, functionName: 'isTrusted', args: [owner, to] });
+    const [trusted, takes] = await Promise.all([
+      client.readContract({ address: D.policy, abi: POLICY, functionName: 'isTrusted', args: [owner, to] }),
+      preference(to, t),
+    ]);
     const name = nameOf(to);
     const ok = await approve(
       `Pay <strong>${name ? esc(name) : 'an address with no name'}</strong> <strong>${fmt(t, amount)}</strong>`,
-      [['To', `<span class="mono">${to}</span>`], ['Trusted', trusted ? `yes: it settles at once${ens[to.toLowerCase()] ? ', by its ENS name, resolved just now' : ''}` : '<span class="tag tag-held">no: it will be held</span>'], ['From', who(owner)]],
+      [['To', `<span class="mono">${to}</span>`], ['Trusted', trusted ? `yes: it settles at once${ens[to.toLowerCase()] ? ', by its ENS name, resolved just now' : ''}` : '<span class="tag tag-held">no: it will be held</span>'], ['Takes it (ENSIP-31)', takes], ['From', who(owner)]],
     );
     if (!ok) return status('Declined');
     const n = nonce(), deadline = BigInt(now() + 3600);
@@ -659,6 +690,7 @@ async function boot() {
   const E = await fetch('deployments/11155111-ens.json').then((r) => (r.ok ? r.json() : Promise.reject()))
     .catch(() => fetch('../deployments/11155111-ens.json').then((r) => (r.ok ? r.json() : null))).catch(() => null);
   if (E) ensBook = Object.fromEntries(Object.entries(E.names).map(([n, a]) => [a.toLowerCase(), n]));
+  if (E?.records) RECORDS = E.records;
   const secret = localStorage.getItem(STORE + 'seed');
   if (secret) start(secret);
   else {
