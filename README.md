@@ -358,8 +358,9 @@ It needs about 120 testnet HBAR at the deployer's 0x address. The faucet at http
 | | |
 |---|---|
 | Guardian decisions (HCS topic) | [`0.0.11745859`](https://hashscan.io/testnet/topic/0.0.11745859) |
-| Let through: $0.05 to a new shop, score 0.25 | HCS message 1 |
-| Cancelled: $0.25 to a new address, five times the usual, score 0.75 | HCS message 2, [cancel transaction](https://hashscan.io/testnet/transaction/0x6acbbeb0d68f27daf57dc7e4c9bd66302a62c0ff018d39c138bbe5e6bcf8d4ee) |
+| Claude let through: $0.05 to a new shop, score 0.25. *"The amount is typical (amountZ 0, 1x usual), with no burst ... so the new receiver alone (score 0.25) is ordinary shopping behavior."* | HCS message 3 |
+| Claude cancelled: $0.25 to a new address, five times the usual, score 0.75. *"The amount is 5x the usual (amountZ 17.99, well above 3) and goes to a never-paid receiver, a combination pointing to a stolen key ..."* | HCS message 4, [cancel transaction](https://hashscan.io/testnet/transaction/0x162bf836e13aa359283fc586f14d9025996c8a6e092b0913cdbbb24c27b0c58b) |
+| The same two payments decided by the score alone, with no model | HCS messages 1 and 2, [cancel transaction](https://hashscan.io/testnet/transaction/0x6acbbeb0d68f27daf57dc7e4c9bd66302a62c0ff018d39c138bbe5e6bcf8d4ee) |
 | KeyRegistry | [`0xe6d1dCe93B86b8F2b27AF435D504810Ec003D6e7`](https://hashscan.io/testnet/contract/0xe6d1dCe93B86b8F2b27AF435D504810Ec003D6e7) |
 | Policy | [`0x8aE2eB328897c1622593089204596eC8503886A1`](https://hashscan.io/testnet/contract/0x8aE2eB328897c1622593089204596eC8503886A1) |
 | UpgradeTimelock | [`0xb25ff3326a095F70bA73Ab08Fb346851F982bD61`](https://hashscan.io/testnet/contract/0xb25ff3326a095F70bA73Ab08Fb346851F982bD61) |
@@ -369,7 +370,7 @@ It needs about 120 testnet HBAR at the deployer's 0x address. The faucet at http
 | bWHBAR token / vault | [`0xa3EbD1bE6Df9c057c87cC5d1A23F264E3F68d2fF`](https://hashscan.io/testnet/contract/0xa3EbD1bE6Df9c057c87cC5d1A23F264E3F68d2fF) / [`0xCcc8524a47fF4C92C716DE6BE14B8d706E5e9027`](https://hashscan.io/testnet/contract/0xCcc8524a47fF4C92C716DE6BE14B8d706E5e9027) |
 | bUSDC token / vault | [`0xa450419aE81b20A62F49CE24287BD8e588878E19`](https://hashscan.io/testnet/contract/0xa450419aE81b20A62F49CE24287BD8e588878E19) / [`0xbEbf595C1283d805C077C470f85E4e76041f14b8`](https://hashscan.io/testnet/contract/0xbEbf595C1283d805C077C470f85E4e76041f14b8) |
 
-These two decisions were made by the score: no Claude key was set for the run. With `ANTHROPIC_API_KEY` set, `script/hedera.sh demo` runs it again with Claude deciding.
+Each HCS entry holds the numbers Claude saw, the score, the action, which layer decided, the model and its reason. Run `script/hedera.sh` again to repeat the demo. It skips the steps already done.
 
 ## How AI was used
 
