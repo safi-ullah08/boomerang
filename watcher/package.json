@@ -1,0 +1,16 @@
+{
+  "name": "boomerang-watcher",
+  "private": true,
+  "type": "module",
+  "description": "Cancels held payments to addresses the owner does not trust. Its key can only cancel.",
+  "scripts": {
+    "start": "node src/watcher.js",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "viem": "^2.58.10"
+  }
+}

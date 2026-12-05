@@ -169,6 +169,7 @@ A watcher answers the case where a theft happens while the owner is asleep or tr
 - **Who can cancel, in full:** the owner, plus any watcher the owner appointed. The agent key cannot.
 - **The risk:** a watcher can block honest payments by cancelling them.
 - **Limits on that:** the owner can re-send a cancelled payment with the passkey, and that payment is exempt from the watcher. Appointing or removing a watcher is a rule change.
+- **The watcher service in this build** applies one fixed rule: cancel any held payment to an address not on the owner's trusted list, before the hold ends. It also cancels any pending unwrap the owner did not tell it to expect, since it cannot tell a stolen passkey from the owner.
 
 **Cancelling many payments at once**
 
