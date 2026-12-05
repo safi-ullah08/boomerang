@@ -1,0 +1,53 @@
+name: Challenge watcher
+
+# Keeps the open key challenge honest: every 5 minutes the watcher checks the challenge owner once and cancels what
+# breaks the rule, then the agent's gas is topped up. Scheduled runs can be late by many minutes; the 12-hour hold
+# leaves room for that.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: challenge-watcher
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: watcher
+    env:
+      RPC_URL: https://ethereum-sepolia-rpc.publicnode.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: watcher/package-lock.json
+      - run: npm ci
+      - name: Cancel what breaks the rule
+        env:
+          WATCHER_KEY: ${{ secrets.WATCHER_KEY }}
+        run: OWNERS=$(jq -r .owner ../deployments/11155111-challenge.json) ONCE=1 node src/watcher.js
+      # ponytail: a top-up, not a relayer. A key holder can send the agent's gas away; that costs the funder testnet
+      # ETH, never the owner's protected funds. A relayer if that ever matters.
+      - name: Top up the agent's gas
+        env:
+          FUNDER_KEY: ${{ secrets.FUNDER_KEY }}
+        run: |
+          node --input-type=module -e '
+          import { createPublicClient, createWalletClient, http, parseEther } from "viem";
+          import { privateKeyToAccount } from "viem/accounts";
+          import { sepolia } from "viem/chains";
+          import { readFileSync } from "node:fs";
+          const { agent } = JSON.parse(readFileSync("../deployments/11155111-challenge.json", "utf8"));
+          const transport = http(process.env.RPC_URL);
+          const client = createPublicClient({ chain: sepolia, transport });
+          if (await client.getBalance({ address: agent }) >= parseEther("0.0002")) process.exit(0);
+          const wallet = createWalletClient({ account: privateKeyToAccount(process.env.FUNDER_KEY), chain: sepolia, transport });
+          const hash = await wallet.sendTransaction({ to: agent, value: parseEther("0.0003") });
+          console.log("topped up the agent:", hash);
+          '
