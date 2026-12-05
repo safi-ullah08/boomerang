@@ -89,7 +89,7 @@ contract SetupHedera is Actors {
         address whbar = vm.parseJsonAddress(json, ".whbar");
         vm.startBroadcast(deployerPk);
         payable(owner).transfer(10 ether); // 10 HBAR for gas: the RPC counts HBAR with 18 decimals
-        payable(addr("agent")).transfer(8 ether); // a token-service call costs over 1 HBAR in gas
+        payable(addr("agent")).transfer(14 ether); // a token-service call costs over 1 HBAR in gas; a swap about 6
         payable(addr("watcher")).transfer(8 ether);
         vm.stopBroadcast();
 
