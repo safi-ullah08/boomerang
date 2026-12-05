@@ -1,0 +1,13 @@
+{
+  "resolver": "0x5e9c8F9FFd947E60c45345a3ee6d30F5C6e39cC0",
+  "names": {
+    "boomerang-owner.eth": "0xcF3808f02BB194f8B3686c1D0A110d0cBbd3b11F",
+    "boomerang-agent.eth": "0xdCcde3FfAFaD0B28d498d6b30CBbBEc2f2F00aBD",
+    "boomerang-watcher.eth": "0x81A27cB95EDd58105cde5c2bcEec0819d0637115",
+    "boomerang-seller.eth": "0x2cEAC4f662f0d51f088f13278287379dA8c31345",
+    "boomerang-unknown-seller.eth": "0xE5eEF9E2954A89016452bd070B10dAeDCcfCDdcF",
+    "boomerang-api-seller.eth": "0x44BCd885e209226579e0C9e4d141e1aDb7E69Bd6",
+    "boomerang-challenge.eth": "0x0EE5367aD3774443B42CB8Ed3eE99d139d574CbB",
+    "boomerang-challenge-agent.eth": "0x40e151a63b18249EF13d361dd40d1850E446ED70"
+  }
+}
