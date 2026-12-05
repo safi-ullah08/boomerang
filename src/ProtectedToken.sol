@@ -6,6 +6,7 @@ import {IVault} from "./interfaces/IVault.sol";
 import {IVaultFactory} from "./interfaces/IVaultFactory.sol";
 import {IKeyRegistry} from "./interfaces/IKeyRegistry.sol";
 import {IPolicy} from "./interfaces/IPolicy.sol";
+import {IUpgradeTimelock} from "./interfaces/IUpgradeTimelock.sol";
 import {
     Action,
     ActionKind,
@@ -36,9 +37,9 @@ contract ProtectedToken is IProtectedToken {
     address public immutable vault;
     /// @notice Who is who: agent keys and watchers.
     IKeyRegistry public immutable registry;
-    /// @notice Decides every payment and counts it against the budget.
-    // ponytail: #21 puts the upgradable policy behind this address
-    IPolicy public immutable policy;
+    /// @notice Where the policy is looked up: the UpgradeTimelock in a deployment, so an upgrade changes which policy
+    /// every token asks and nothing else. A policy that is never upgraded is its own source.
+    address public immutable policySource;
     /// @inheritdoc IProtectedToken
     uint8 public immutable decimals;
 
@@ -116,12 +117,12 @@ contract ProtectedToken is IProtectedToken {
     /// @param asset_ The asset: zero for native ETH, otherwise an ERC-20.
     /// @param vault_ The vault that holds the asset.
     /// @param registry_ The key registry.
-    /// @param policy_ The policy.
-    constructor(address asset_, address vault_, address registry_, address policy_) {
+    /// @param policySource_ The UpgradeTimelock, or a policy that is never upgraded.
+    constructor(address asset_, address vault_, address registry_, address policySource_) {
         asset = asset_;
         vault = vault_;
         registry = IKeyRegistry(registry_);
-        policy = IPolicy(policy_);
+        policySource = policySource_;
         string memory sym = asset_ == address(0) ? "ETH" : _symbolOf(asset_);
         name = string.concat("Boomerang ", sym);
         symbol = string.concat("b", sym);
@@ -135,6 +136,11 @@ contract ProtectedToken is IProtectedToken {
         minted = IVault(vault).mint{value: msg.value}(msg.sender, amount);
         _mint(msg.sender, minted);
         emit Wrapped(msg.sender, minted);
+    }
+
+    /// @notice Decides every payment and counts it against the budget: the policy the source names now.
+    function policy() public view returns (IPolicy) {
+        return IPolicy(IUpgradeTimelock(policySource).policy());
     }
 
     // ---------------------------------------------------------------- pay
@@ -220,8 +226,9 @@ contract ProtectedToken is IProtectedToken {
 
         _fold(owner);
         if (_settled[owner] < amount + _unwraps[owner].amount) revert InsufficientSettled();
-        Decision decision = policy.spend(
-            Action({
+        Decision decision = policy()
+            .spend(
+                Action({
                 kind: ActionKind.Swap,
                 key: msg.sender,
                 owner: owner,
@@ -231,7 +238,7 @@ contract ProtectedToken is IProtectedToken {
                 assetOut: toAsset,
                 passkeyApproved: false
             })
-        );
+            );
         if (decision != Decision.Settle) revert Rejected(); // no swap right, pair not approved, or over budget
 
         _settled[owner] -= amount;
@@ -272,8 +279,9 @@ contract ProtectedToken is IProtectedToken {
                 this.unwrapApprovalDigest(UnwrapApproval(msg.sender, address(this), amount, nonce, deadline));
             _usePasskey(msg.sender, digest, nonce, deadline, passkeySig);
         }
-        Decision decision = policy.check(
-            Action({
+        Decision decision = policy()
+            .check(
+                Action({
                 kind: ActionKind.Unwrap,
                 key: msg.sender,
                 owner: msg.sender,
@@ -283,10 +291,10 @@ contract ProtectedToken is IProtectedToken {
                 assetOut: address(0),
                 passkeyApproved: passkeyApproved
             })
-        );
+            );
         if (decision != Decision.Settle) revert Rejected();
 
-        uint64 readyAt = uint64(block.timestamp) + policy.unwrapDelay();
+        uint64 readyAt = uint64(block.timestamp) + policy().unwrapDelay();
         _unwraps[msg.sender] = PendingUnwrap({amount: amount, readyAt: readyAt});
         emit UnwrapRequested(msg.sender, amount, readyAt);
     }
@@ -407,8 +415,9 @@ contract ProtectedToken is IProtectedToken {
         // A pending unwrap's amount is set aside and cannot be spent (#7).
         if (_settled[owner] < amount + _unwraps[owner].amount) revert InsufficientSettled();
 
-        Decision decision = policy.spend(
-            Action({
+        Decision decision = policy()
+            .spend(
+                Action({
                 kind: ActionKind.Pay,
                 key: msg.sender,
                 owner: owner,
@@ -418,13 +427,13 @@ contract ProtectedToken is IProtectedToken {
                 assetOut: address(0),
                 passkeyApproved: passkeyApproved
             })
-        );
+            );
         if (decision == Decision.Reject) revert Rejected();
 
         _settled[owner] -= amount;
         id = ++_lastId;
         // The terms are fixed here: a later rule change or policy upgrade does not touch a running hold.
-        uint64 holdLength = decision == Decision.Hold ? policy.holdLengthOf(owner) : 0;
+        uint64 holdLength = decision == Decision.Hold ? policy().holdLengthOf(owner) : 0;
         uint64 endsAt = uint64(block.timestamp) + holdLength;
         _payments[id] = HeldPayment({
             sender: owner,
@@ -432,7 +441,7 @@ contract ProtectedToken is IProtectedToken {
             amount: amount,
             sentAt: uint64(block.timestamp),
             endsAt: endsAt,
-            terms: PaymentTerms({holdLength: holdLength, policy: address(policy)}),
+            terms: PaymentTerms({holdLength: holdLength, policy: address(policy())}),
             swappedOnce: false,
             cancelled: false
         });

@@ -6,6 +6,11 @@ import {Action, Decision} from "../../src/interfaces/Types.sol";
 /// @dev Stands in for the policy (#6): returns whatever decision and hold length the test set, and keeps a spent
 /// counter per key the way the real policy does. Permissive by default: settle everything.
 contract MockPolicy {
+    /// @notice The token looks its policy up here: this mock is its own source.
+    function policy() external view returns (address) {
+        return address(this);
+    }
+
     Decision public decision = Decision.Settle;
     uint64 public holdLength = 12 hours;
     mapping(address key => uint256) public spent;

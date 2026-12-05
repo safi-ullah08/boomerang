@@ -58,6 +58,11 @@ contract Policy is IPolicy {
         factory = IVaultFactory(factory_);
     }
 
+    /// @notice A token pointed straight at this policy, with no UpgradeTimelock, finds it here.
+    function policy() external view returns (address) {
+        return address(this);
+    }
+
     // ---------------------------------------------------------------- the decision
 
     /// @inheritdoc IPolicy
