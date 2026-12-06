@@ -8,7 +8,7 @@
 // is also the funder. Optional: RUNS_OUT (runs.jsonl), BILL_USD (40), PLAIN_TOPUP_USD (150), AGENT_MODEL.
 // `node fleet.js --key <label>` prints one derived key, for the workflow's watcher step.
 import { appendFileSync } from 'node:fs';
-import { encodeAbiParameters, keccak256, parseAbi, parseEther } from 'viem';
+import { encodeAbiParameters, encodeFunctionData, keccak256, parseAbi, parseEther, zeroAddress } from 'viem';
 import { pathToFileURL } from 'node:url';
 
 /** The key for a label, derived the same way as Setup.s.sol's `key(label)`. */
@@ -72,6 +72,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const have = (await twin.tools.check_budget()).balance_usd.ETH;
     const want = Number(process.env.PLAIN_TOPUP_USD ?? 150);
     if (have < want) log('topped-up', { to: 'Safe', ...(await funder.tools.pay({ to: twin.safe, amount_usd: want - have })) });
+  });
+
+  // The Safe's limit is per day and one round spends all of it, so without this every later round that day is
+  // refused outright. The Safe's owner clears what was spent before each round: a round is one day for the Safe.
+  // The landing page says so.
+  await phase('safe-reset', async () => {
+    const { ALLOWANCE_MODULE } = await import('./tools.js');
+    const SAFE = parseAbi(['function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures) payable returns (bool)']);
+    const data = encodeFunctionData({ abi: parseAbi(['function resetAllowance(address delegate, address token)']), functionName: 'resetAllowance', args: [twin.account.address, zeroAddress] });
+    // Safe's "approved by the sender" signature, as in safe-setup.js: FLEET_KEY is the Safe's only owner.
+    const signature = `0x${funder.account.address.slice(2).padStart(64, '0')}${'0'.repeat(64)}01`;
+    const hash = await funder.wallet.writeContract({ address: fleetFile.safe, abi: SAFE, functionName: 'execTransaction', args: [ALLOWANCE_MODULE, 0n, data, 0, 0n, 0n, 0n, zeroAddress, zeroAddress, signature] });
+    const receipt = await client.waitForTransactionReceipt({ hash });
+    log('safe-reset', { tx: hash, status: receipt.status });
   });
 
   for (const [wallet, w] of [['boomerang', boomerang], ['safe', twin]]) {
