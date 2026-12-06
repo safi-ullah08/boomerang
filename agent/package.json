@@ -1,0 +1,17 @@
+{
+  "name": "boomerang-agent",
+  "private": true,
+  "type": "module",
+  "description": "The agent's five tools for spending from a Boomerang wallet, served over MCP.",
+  "scripts": {
+    "mcp": "node mcp.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "viem": "^2.58.10"
+  }
+}

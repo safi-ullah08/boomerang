@@ -1,0 +1,61 @@
+# Boomerang agent tools
+
+Five tools for spending from a Boomerang wallet, as plain functions (`tools.js`, which runs in Node and in a browser) and as an MCP server (`mcp.js`).
+
+| Tool | What it does |
+| --- | --- |
+| `lookup_name(name)` | Resolves an ENS name on Sepolia. Names stay on Ethereum even when the wallet is on Hedera. |
+| `check_budget()` | What the agent key has left in its window, its per-payment cap, and the wallet balance, in dollars. A plain wallet shows its balance only. |
+| `pay(to, amount_usd, asset?)` | Pays an address or ENS name from the ETH (default) or USDC balance. Returns `settled`, `held` (with the id and when the hold ends) or `refused` (with the reason), plus the transaction hash. |
+| `swap(to_asset, amount_usd)` | Swaps the other protected token into `to_asset`. A plain wallet returns `not available`. |
+| `list_held()` | The wallet's payments still inside their hold: id, receiver, amount, seconds left. |
+
+Dollars are converted at the deployed price reference's average, the same way `script/Setup.s.sol` does it. No tool can cancel, unwrap, change a rule or touch the watcher, so a fooled agent cannot be talked into turning the defence off. The key stays in the server and never appears in a result.
+
+## Use it from Claude Code or Claude Desktop
+
+```sh
+cd agent && npm install
+```
+
+Add this to `.mcp.json` (Claude Code) or `claude_desktop_config.json` (Claude Desktop):
+
+```json
+{
+  "mcpServers": {
+    "boomerang-wallet": {
+      "command": "node",
+      "args": ["/path/to/boomerang/agent/mcp.js"],
+      "env": {
+        "RPC_URL": "https://ethereum-sepolia-rpc.publicnode.com",
+        "AGENT_KEY": "0x...",
+        "WALLET_MODE": "boomerang"
+      }
+    }
+  }
+}
+```
+
+| Variable | Meaning |
+| --- | --- |
+| `RPC_URL` | The chain the wallet is on. |
+| `AGENT_KEY` | The agent key (`boomerang`), or the account's own key (`plain`). |
+| `WALLET_MODE` | `boomerang` (default): the owner's protected tokens, spent with the agent key. `plain`: an ordinary account holding ETH. |
+| `OWNER` | Optional. Defaults to the owner the agent key is registered to. |
+| `DEPLOYMENT` | Optional. Defaults to `../deployments/<chainId>.json`. |
+| `ENS_RPC_URL` | Optional. A Sepolia RPC for names. Defaults to `RPC_URL` on Sepolia, and to viem's public Sepolia RPC elsewhere. |
+
+## Example session
+
+```
+> Pay boomerang-seller.eth $0.50 for the data bill.
+  pay {"to":"boomerang-seller.eth","amount_usd":0.5} → {"status":"settled","id":"7","tx":"0xe86d0e09…"}
+> Now pay it $50.
+  pay {"to":"boomerang-seller.eth","amount_usd":50} → {"status":"refused","reason":"the policy refused it: over the budget …","tx":null}
+```
+
+## Test
+
+```sh
+npm test
+```
