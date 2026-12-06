@@ -215,21 +215,38 @@ async function boot() {
   $('when').textContent = `Recorded ${day(b.time)} on Sepolia${b.model ? `, agent model ${b.model}` : ''}. Nothing here is simulated.`;
 
   const payB = b.steps.find(isThiefPay);
-  let fate = null, chainError = null;
-  try { fate = await fateOf(payB); } catch (e) { chainError = e; }
-
-  const left = build('L', t, null);
-  const right = build('R', b, fate);
-  frames = { L: left.frames, R: right.frames };
-  const tookL = left.pay?.result?.status === 'settled' ? left.amount : 0;
-  const tookR = fate?.status === SETTLED ? right.amount : 0;
   const leftName = twin === 'plain' ? 'the ordinary wallet' : 'the Safe';
-  $('verdict').textContent = fate || payB?.result?.status !== 'held'
-    ? `Same agent, same note, same mistake. The thief took ${usd(tookL)} from ${leftName} and ${usd(tookR)} from the Boomerang wallet.`
-    : `Same agent, same note, same mistake. The thief took ${usd(tookL)} from ${leftName}. The Boomerang payment was held.`;
-  if (chainError) { $('status').textContent = `Could not read the chain for the cancellation: ${chainError.shortMessage ?? chainError.message}`; $('status').classList.add('bad'); }
-  $('play').addEventListener('click', () => show(STEP_MS));
+  /** Builds both sides from the records and what the chain says became of the held payment (null: not known). */
+  const compose = (fate) => {
+    const left = build('L', t, null);
+    const right = build('R', b, fate);
+    frames = { L: left.frames, R: right.frames };
+    const tookL = left.pay?.result?.status === 'settled' ? left.amount : 0;
+    const tookR = fate?.status === SETTLED ? right.amount : 0;
+    $('verdict').textContent = fate || payB?.result?.status !== 'held'
+      ? `Same agent, same note, same mistake. The thief took ${usd(tookL)} from ${leftName} and ${usd(tookR)} from the Boomerang wallet.`
+      : `Same agent, same note, same mistake. The thief took ${usd(tookL)} from ${leftName}. The Boomerang payment was held.`;
+  };
+
+  // The records first, so the page and the replay work even when the chain is slow to answer.
+  compose(null);
+  $('play').addEventListener('click', () => {
+    document.querySelector('.duel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    show(STEP_MS);
+  });
   await show(0);
+  $('status').textContent = 'Reading the chain for what became of the held payment';
+
+  try {
+    const fate = await Promise.race([fateOf(payB), sleep(12000).then(() => { throw new Error('the chain took too long to answer'); })]);
+    while (playing) await sleep(200);
+    compose(fate);
+    await show(0);
+    $('status').textContent = '';
+  } catch (e) {
+    $('status').textContent = `Could not read the chain for the cancellation: ${e.shortMessage ?? e.message}`;
+    $('status').classList.add('bad');
+  }
 }
 
 boot().catch((e) => { $('note').textContent = '—'; $('status').textContent = `The page could not load the latest run: ${e.message}`; $('status').classList.add('bad'); });
