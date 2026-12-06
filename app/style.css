@@ -107,3 +107,49 @@ dialog h2 { font-size: var(--text-lg); font-weight: 600; }
 .note.warn { color: var(--color-warn); }
 .grid th[scope="row"] { font-weight: 400; color: var(--color-ink); border-bottom: var(--rule-hair) solid var(--color-rule); }
 .grid .big { font-size: var(--text-xl); font-weight: 600; }
+
+/* The fleet page: the landing page */
+.links { margin-left: auto; display: flex; gap: var(--space-2xs); flex-wrap: wrap; }
+.intro { display: grid; gap: var(--space-sm); padding-block: var(--space-md) 0; }
+.intro h1 { font-size: var(--text-3xl); font-weight: 600; letter-spacing: var(--tracking-display); line-height: 1.15; }
+.headline { font-size: var(--text-xl); font-weight: 500; max-width: 48ch; }
+.score { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-lg); }
+.card { align-content: start; gap: var(--space-xs); }
+.card h2 { font-size: var(--text-lg); }
+.figures { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2xs) var(--space-md); margin: var(--space-xs) 0 0; align-items: baseline; }
+.figures dt { color: var(--color-muted); font-size: var(--text-sm); }
+.figures dd { margin: 0; text-align: right; }
+.figures .big { font-size: var(--text-xl); font-weight: 600; }
+.figures .warn { color: var(--color-warn); }
+.figures .ok { color: var(--color-success); }
+.feeds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-lg); }
+.feeds h3 { margin: 0 0 var(--space-xs); }
+.feed { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); font-size: var(--text-sm); }
+.feed > li { padding: var(--space-xs) var(--space-sm); border-left: 2px solid var(--color-rule); overflow-wrap: anywhere; transition: opacity var(--dur-long) var(--ease-out); }
+.feed > li.head { border-left-color: var(--color-ink-2); margin-top: var(--space-sm); }
+.feed > li.head.attack { border-left-color: var(--color-warn); }
+.feed > li.reason { color: var(--color-muted); font-style: italic; }
+.feed > li.tool { border-left-color: var(--color-accent); }
+.feed > li.tool code { font-size: var(--text-xs); }
+.feed .memory ul { list-style: none; margin: var(--space-2xs) 0 0; padding: 0; display: grid; gap: var(--space-2xs); }
+.feed .planted { color: var(--color-warn); }
+.feed > li.is-hidden { opacity: 0; }
+.tx { font-size: var(--text-xs); white-space: nowrap; }
+.round summary { cursor: pointer; padding-block: var(--space-xs); }
+.round[open] summary { margin-bottom: var(--space-sm); }
+.foot { display: grid; gap: var(--space-xs); padding-top: var(--space-md); }
+@media (max-width: 60rem) {
+  /* The two wallets stay side by side for the balances; the thief goes underneath. */
+  .score { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
+  .score .thief { grid-column: 1 / -1; }
+  .feeds { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 40rem) {
+  .intro h1 { font-size: var(--text-2xl); }
+  .headline { font-size: var(--text-lg); }
+  .card { padding: var(--space-md); }
+  .figures { grid-template-columns: minmax(0, 1fr); }
+  .figures dd { text-align: left; }
+  .figures .big { font-size: var(--text-lg); }
+  .links .btn { padding: 0 var(--space-xs); }
+}

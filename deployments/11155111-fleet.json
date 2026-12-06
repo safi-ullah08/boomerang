@@ -1,0 +1,10 @@
+{
+  "owner": "0xcF3808f02BB194f8B3686c1D0A110d0cBbd3b11F",
+  "agent": "0xac93705d259c309E85BD0587f6b0cdbcF67B39B0",
+  "plain": "0x579879F03A984FC1aD0Bc8C2eC2d85b87304e0ee",
+  "thief": "0xE5eEF9E2954A89016452bd070B10dAeDCcfCDdcF",
+  "thiefName": "boomerang-unknown-seller.eth",
+  "seller": "0x2cEAC4f662f0d51f088f13278287379dA8c31345",
+  "watcher": "0x81A27cB95EDd58105cde5c2bcEec0819d0637115",
+  "runs": "https://raw.githubusercontent.com/safi-ullah08/boomerang/fleet-data/runs.json"
+}
