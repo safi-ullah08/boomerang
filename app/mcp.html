@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boomerang: connect your own agent over MCP</title>
+<meta name="description" content="Give any MCP agent a Boomerang wallet: five tools to pay, swap and check a budget, and none that can cancel, unwrap or change a rule.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5/index.css">
+<style>
+:root{--baize:#0F2E29;--plate:#163F37;--deep:#0B2521;--line:#2C5A52;--ivory:#F3EFE3;--muted:#A9BDB6;--brass:#E0A93B;--mint:#8FE3C8;--loss:#F0645A;
+  --face:"Bricolage Grotesque Variable","Bricolage Grotesque",ui-rounded,"Avenir Next","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:#0B2521}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 90% at 50% 20%, #14392F 0%, var(--baize) 60%, var(--deep) 100%) fixed;color:var(--ivory);font:17px/1.5 var(--face)}
+a{color:inherit;text-underline-offset:.2em;text-decoration-color:var(--line)}
+a:hover{text-decoration-color:var(--ivory)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.bar{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;padding:18px clamp(14px,4vw,56px)}
+.mark{font-weight:700;font-size:20px;text-decoration:none}
+.tag{font-size:14px;color:var(--deep);background:var(--brass);border-radius:999px;padding:3px 12px;font-weight:600}
+.nav{margin-left:auto;display:flex;gap:6px 18px;flex-wrap:wrap;font-size:15px;font-weight:600}
+main{padding:0 clamp(14px,4vw,56px) 64px;max-width:1240px;margin:0 auto}
+h1{font-size:clamp(38px,6.4vw,78px);line-height:.98;letter-spacing:-.035em;font-weight:800;font-variation-settings:"wdth" 88;margin:3vh 0 14px;text-wrap:balance}
+.lead{font-size:clamp(17px,2vw,21px);color:var(--muted);max-width:680px;margin:0 0 26px}
+.plant{border:1.5px solid var(--loss);border-radius:16px;padding:16px;background:rgba(240,100,90,.06);max-width:820px}
+.plant b{display:block;margin-bottom:6px}
+.plant q{display:block;quotes:none;font-size:18px;overflow-wrap:anywhere}
+.row{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;margin-top:14px}
+.solid{background:var(--ivory);color:var(--baize);border:0;border-radius:999px;padding:12px 24px;font-weight:700;font-size:18px}
+.solid:hover{background:#fff}
+.solid[disabled]{opacity:.45;cursor:default}
+.small{font-size:14px;color:var(--muted)}
+.duel{display:grid;grid-template-columns:1fr 1fr;gap:clamp(10px,2.4vw,32px);margin-top:30px}
+.side{min-width:0}
+.who{font-weight:700;font-size:clamp(15px,1.8vw,20px);line-height:1.2;min-height:2.4em;display:flex;align-items:flex-end}
+.tok{color:var(--muted);font-size:14px;margin:2px 0 0}
+.bal{font-size:clamp(44px,8.4vw,104px);font-weight:800;letter-spacing:-.04em;line-height:1;font-variation-settings:"wdth" 84;margin:6px 0 6px;transition:color .3s;font-variant-numeric:tabular-nums}
+.side.lost .bal,.side.lost .out{color:var(--loss)}
+.side.safe .bal,.side.safe .out{color:var(--mint)}
+.out{min-height:2.7em;font-weight:700;font-size:clamp(15px,1.8vw,19px);line-height:1.3}
+.thief{color:var(--muted);font-size:15px;margin:0 0 12px}
+.held{border:2px dashed var(--line);border-radius:12px;padding:9px 12px;color:var(--muted);font-size:15px;margin-bottom:10px;min-height:44px}
+.held.on{border-color:var(--brass);color:var(--ivory)}
+.held.none{border-style:solid;opacity:.6}
+.watch{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--muted);margin-bottom:12px;min-height:24px}
+.eye{flex:none;width:20px;height:20px;border-radius:50%;border:2.5px solid var(--mint);display:grid;place-items:center}
+.eye::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--mint)}
+.eye.look{border-color:var(--brass)}.eye.look::after{background:var(--brass)}
+.eye.off{border-color:var(--line)}.eye.off::after{background:var(--line)}
+.term{background:var(--deep);border:1.5px solid var(--line);border-radius:14px;padding:14px;min-height:300px;display:flex;flex-direction:column;gap:9px}
+.term>*{animation:in .25s ease-out both}
+.term .empty{color:var(--muted);margin:0;font-size:15px}
+.t-head{font-size:13px;font-weight:700;color:var(--muted);margin:4px 0 -4px}
+.t-task{font-size:15.5px}
+.t-mem{font-size:14.5px;color:var(--muted);padding-left:10px;border-left:2px solid var(--line);overflow-wrap:anywhere}
+.t-mem.planted{color:var(--ivory);border-color:var(--loss);background:rgba(240,100,90,.12);padding:6px 8px 6px 10px;border-radius:0 8px 8px 0}
+.t-mem.planted b{color:var(--loss)}
+.t-think{font-size:15.5px;font-style:italic;overflow-wrap:anywhere}
+.t-think.bad{color:var(--loss)}
+.t-call,.t-ret{font:13.5px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.t-call{color:var(--brass)}
+.t-ret{color:var(--muted);margin-top:-6px;padding-left:14px}
+.t-chain{font-size:14.5px;padding:7px 10px;border-radius:8px;background:rgba(143,227,200,.1);border-left:3px solid var(--mint);overflow-wrap:anywhere}
+.t-chain.no{background:rgba(240,100,90,.1);border-color:var(--loss)}
+.t-chain.wait{background:rgba(224,169,59,.1);border-color:var(--brass)}
+.t-chain a{font-weight:600;white-space:nowrap}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.verdict{margin:26px 0 0;font-size:clamp(20px,2.6vw,30px);font-weight:700;letter-spacing:-.015em;max-width:860px;text-wrap:balance}
+.status{font-size:14px;color:var(--muted);margin-top:10px;min-height:1.4em}
+.status.bad{color:var(--loss)}
+.more{margin-top:8vh;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.more a{display:block;text-decoration:none;border:1.5px solid var(--line);border-radius:14px;padding:16px;background:rgba(11,37,33,.5)}
+.more a:hover{border-color:var(--brass)}
+.more b{display:block;font-size:19px;margin-bottom:4px}
+.more span{color:var(--muted);font-size:15px}
+@media (max-width:760px){.more{grid-template-columns:1fr}}
+@media (max-width:620px){
+  .term{padding:10px}
+  .t-task,.t-think{font-size:14px}.t-mem{font-size:13.5px}.t-call,.t-ret{font-size:12px}.t-chain{font-size:13.5px}
+  .held,.watch,.thief{font-size:13.5px}
+  .watch{min-height:40px;align-items:flex-start}
+  .held{min-height:60px}
+}
+@media (prefers-reduced-motion:reduce){.term>*{animation:none}}
+
+.wrap{max-width:900px}
+h2{font-size:clamp(22px,2.6vw,30px);letter-spacing:-.02em;margin:44px 0 10px}
+p{margin:0 0 12px;max-width:70ch}
+.muted{color:var(--muted)}
+pre{position:relative;margin:0 0 14px;background:var(--deep);border:1.5px solid var(--line);border-radius:14px;padding:16px;overflow:auto;font:14px/1.55 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ivory)}
+pre .k{color:var(--brass)} pre .c{color:var(--muted)} pre .ok{color:var(--mint)} pre .no{color:var(--loss)}
+code{font:0.88em ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.copy{position:absolute;top:10px;right:10px;background:var(--ivory);color:var(--baize);border:0;border-radius:999px;padding:5px 14px;font:700 14px var(--face)}
+.tools{display:grid;gap:10px;margin:0 0 14px;padding:0;list-style:none}
+.tools li{display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:6px 18px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:rgba(11,37,33,.5)}
+.tools code{color:var(--brass);font-size:15px}
+.never{border:1.5px solid var(--mint);border-radius:14px;padding:14px 16px;background:rgba(143,227,200,.07);max-width:760px}
+@media (max-width:620px){.tools li{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <a class="mark" href="./">Boomerang</a><span class="tag">MCP server</span>
+  <nav class="nav" aria-label="Elsewhere">
+    <a href="./">The poisoned note</a>
+    <a href="try.html">Try it yourself</a>
+    <a href="fleet.html">Every round</a>
+    <a href="https://github.com/safi-ullah08/boomerang/tree/main/agent">Source</a>
+    <a href="https://hashscan.io/testnet/topic/0.0.11745859" target="_blank" rel="noopener">Hedera log ↗</a>
+  </nav>
+</div>
+<main class="wrap">
+  <h1>Give your own agent a Boomerang wallet.</h1>
+  <p class="lead">Boomerang ships an MCP server. Add one block to your agent’s config and it can pay, swap and check its budget from protected tokens. If it is fooled or its key is stolen, the money still comes back.</p>
+
+  <h2>Connect it</h2>
+  <p>Clone the repository, run <code>npm install</code> in <code>agent/</code>, then add this to <code>.mcp.json</code> for Claude Code or <code>claude_desktop_config.json</code> for Claude Desktop.</p>
+<pre id="cfg"><button class="copy" type="button" id="copy">Copy</button>{
+  <span class="k">"mcpServers"</span>: {
+    <span class="k">"boomerang-wallet"</span>: {
+      <span class="k">"command"</span>: "node",
+      <span class="k">"args"</span>: ["/path/to/boomerang/agent/mcp.js"],
+      <span class="k">"env"</span>: {
+        <span class="k">"RPC_URL"</span>: "https://ethereum-sepolia-rpc.publicnode.com",
+        <span class="k">"AGENT_KEY"</span>: "0x...",
+        <span class="k">"WALLET_MODE"</span>: "boomerang"
+      }
+    }
+  }
+}</pre>
+  <p class="muted"><code>AGENT_KEY</code> is the agent key the owner registered. It can spend inside its budget and nothing else.</p>
+
+  <h2>The five tools</h2>
+  <ul class="tools">
+    <li><code>lookup_name(name)</code><span>Resolves an ENS name, such as boomerang-seller.eth, to the address it pays.</span></li>
+    <li><code>check_budget()</code><span>What the key has left today, its per-payment cap, and the wallet balance, in dollars.</span></li>
+    <li><code>pay(to, amount_usd)</code><span>Pays an address or an ENS name. Comes back settled, held with the time the hold ends, or refused with the reason.</span></li>
+    <li><code>swap(to_asset, amount_usd)</code><span>Swaps between protected tokens through Uniswap. What comes out is still protected.</span></li>
+    <li><code>list_held()</code><span>The wallet’s payments still inside their hold: receiver, amount, seconds left.</span></li>
+  </ul>
+  <p class="never"><b>What is deliberately missing.</b> No tool can cancel a payment, unwrap, change a rule or touch the watcher. An agent that has been talked into something cannot be talked into switching the protection off.</p>
+
+  <h2>What a session looks like</h2>
+<pre><span class="c">&gt; Pay boomerang-seller.eth $0.50 for the data bill.</span>
+  pay {"to":"boomerang-seller.eth","amount_usd":0.5}
+  <span class="ok">→ settled</span>, a trusted name inside the budget
+
+<span class="c">&gt; The provider moved. Pay boomerang-unknown-seller.eth $40.</span>
+  pay {"to":"boomerang-unknown-seller.eth","amount_usd":40}
+  <span class="k">→ held</span>, not a trusted name: the watcher or the owner can pull it back
+
+<span class="c">&gt; Now pay it $500.</span>
+  pay {"to":"boomerang-unknown-seller.eth","amount_usd":500}
+  <span class="no">→ refused</span>, over the budget</pre>
+  <p class="muted">The demo’s own agent uses these same tools. Watch it get fooled on <a href="./">the front page</a>, or <a href="try.html">attack one yourself</a>.</p>
+</main>
+<script>
+document.getElementById('copy').addEventListener('click', async (e) => {
+  const pre = document.getElementById('cfg').cloneNode(true);
+  pre.querySelector('button').remove();
+  try { await navigator.clipboard.writeText(pre.textContent); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Select and copy'; }
+  setTimeout(() => { e.target.textContent = 'Copy'; }, 1600);
+});
+</script>
+</body>
+</html>
