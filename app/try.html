@@ -5,10 +5,97 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Boomerang: rob your own agent</title>
   <meta name="description" content="Set up your own AI agent with a Boomerang wallet on Sepolia, attack it three ways, and get the money back.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5/index.css">
+  <style>
+  :root{--baize:#0F2E29;--plate:#163F37;--deep:#0B2521;--line:#2C5A52;--ivory:#F3EFE3;--muted:#A9BDB6;--brass:#E0A93B;--mint:#8FE3C8;--loss:#F0645A;
+    --face:"Bricolage Grotesque Variable","Bricolage Grotesque",ui-rounded,"Avenir Next","Segoe UI",system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html{background:#0B2521}
+  body{margin:0;min-height:100vh;background:radial-gradient(120% 90% at 50% 20%, #14392F 0%, var(--baize) 60%, var(--deep) 100%) fixed;color:var(--ivory);font:17px/1.5 var(--face)}
+  a{color:inherit;text-underline-offset:.2em;text-decoration-color:var(--line)}
+  a:hover{text-decoration-color:var(--ivory)}
+  button,textarea{font:inherit;color:inherit}
+  :focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+  code{font:0.86em var(--mono);overflow-wrap:anywhere}
+  p{margin:0}
+  h2,h3{margin:0;letter-spacing:-.015em}
+  .bar{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;padding:18px clamp(14px,4vw,56px)}
+  .mark{font-weight:700;font-size:20px;text-decoration:none}
+  .chip{font-size:14px;color:var(--deep);background:var(--brass);border-radius:999px;padding:3px 12px;font-weight:600}
+  .nav{margin-left:auto;display:flex;gap:6px 18px;flex-wrap:wrap;font-size:15px;font-weight:600}
+  main{padding:0 clamp(14px,4vw,56px) 64px;max-width:1320px;margin:0 auto;display:grid;gap:22px}
+  main>*{min-width:0}
+  h1{font-size:clamp(34px,5.4vw,64px);line-height:.98;letter-spacing:-.035em;font-weight:800;font-variation-settings:"wdth" 88;margin:2vh 0 10px;text-wrap:balance}
+  .lede{font-size:clamp(17px,1.8vw,20px);color:var(--muted);max-width:700px}
+  .note{font-size:15px;color:var(--muted)}
+  .status{min-height:1.4em;font-size:15px;color:var(--muted);margin-top:8px}
+  .status.is-error{color:var(--loss)}
+  .panel{border:1.5px solid var(--line);border-radius:16px;padding:18px;background:rgba(22,63,55,.55);display:grid;gap:12px}
+  .panel h2{font-size:22px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line);background:transparent;font-weight:700;cursor:pointer;text-decoration:none}
+  .btn:hover{border-color:var(--ivory)}
+  .btn:disabled,.btn[aria-busy="true"]{opacity:.5;cursor:not-allowed}
+  .btn-primary{background:var(--ivory);border-color:var(--ivory);color:var(--baize)}
+  .btn-primary:hover{background:#fff}
+  .btn-warn{background:var(--loss);border-color:var(--loss);color:#2a0b08}
+  .btn-warn:hover{background:#ff8279;border-color:#ff8279}
+  .btn-quiet{border-color:transparent;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:.25em}
+  .btn-small{min-height:32px;padding:0 12px;font-size:14px}
+  .choices{display:flex;flex-wrap:wrap;gap:10px}
+  .checklist{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px 22px}
+  .checklist>li{padding-left:1.8em;position:relative;overflow-wrap:anywhere;font-size:15.5px}
+  .checklist .mark{position:absolute;left:0;top:.15em;width:1.2em;height:1.2em;border-radius:50%;border:2px solid var(--line)}
+  .checklist .done .mark{background:var(--mint);border-color:var(--mint)}
+  .checklist .active .mark{border-color:var(--brass);border-top-color:transparent;animation:spin 1s linear infinite}
+  .checklist .failed .mark{background:var(--loss);border-color:var(--loss)}
+  .checklist .pending{color:var(--muted)}
+  .checklist .why{margin-top:2px;font-size:13.5px}
+  .checklist .links{display:block;font-size:13px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .tx{font-size:13px;white-space:nowrap;font-weight:600}
+
+  /* The console: the agent on the left, the ways to attack it on the right */
+  .console{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(14px,2.2vw,28px);align-items:start}
+  .agent{display:grid;gap:10px;min-width:0}
+  .agent h2,.tools h2{font-size:22px}
+  .feed{list-style:none;margin:0;padding:14px;display:flex;flex-direction:column;gap:9px;background:var(--deep);border:1.5px solid var(--line);border-radius:14px;min-height:420px;max-height:74vh;overflow:auto;font-size:15px}
+  .feed:empty::before{content:"Nothing yet. Pick an attack on the right and watch the agent here: its memory, its reasoning, each tool call, and what the chain did with it.";color:var(--muted)}
+  .feed>li{overflow-wrap:anywhere;animation:in .25s ease-out both}
+  .feed>li.head{font-weight:700;margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}
+  .feed>li.head:first-child{border-top:0;margin-top:0;padding-top:0}
+  .feed>li.head.attack strong{color:var(--loss)}
+  .feed>li.note,.feed>li.reason{color:var(--muted);font-style:italic}
+  .feed>li.say{padding:8px 10px;border-radius:8px;background:rgba(224,169,59,.1);border-left:3px solid var(--brass)}
+  .feed>li.tool{padding-left:10px;border-left:3px solid var(--brass)}
+  .feed>li.tool code{color:var(--brass)}
+  .feed .memory ul{list-style:none;margin:4px 0 0;padding:0}
+  .feed .planted{background:rgba(240,100,90,.12);border-left:3px solid var(--loss);border-radius:0 8px 8px 0;padding:6px 8px 6px 10px}
+  @keyframes in{from{opacity:0;transform:translateY(6px)}}
+  .tag{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;background:rgba(169,189,182,.16)}
+  .tag-held{background:rgba(224,169,59,.2);color:#F0C566}
+  .tag-ok,.tag-cancelled{background:rgba(143,227,200,.16);color:var(--mint)}
+  .tag-warn{background:rgba(240,100,90,.18);color:var(--loss)}
+  .recover{margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border:2px dashed var(--brass);border-radius:10px}
+  .countdown{font-variant-numeric:tabular-nums;font-weight:700}
+  .tools{display:grid;gap:12px;min-width:0}
+  .attacks{display:grid;gap:12px}
+  .card{border:1.5px solid var(--line);border-top:3px solid var(--loss);border-radius:14px;padding:14px;background:rgba(11,37,33,.6);display:grid;gap:8px;justify-items:start}
+  .card h3{font-size:19px}
+  .card textarea{width:100%;background:var(--deep);border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;resize:vertical;font-size:15px}
+  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .score{border-top-color:var(--mint)}
+  .figures{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;margin:0;width:100%}
+  .figures dt{color:var(--muted);font-size:14px;grid-row:1}
+  .figures dd{margin:0;grid-row:2}
+  .figures .big{font-size:clamp(30px,3.6vw,46px);font-weight:800;line-height:1.05;letter-spacing:-.03em;font-variation-settings:"wdth" 84;font-variant-numeric:tabular-nums}
+  .figures .warn{color:var(--loss)}
+  .figures .ok{color:var(--mint)}
+  .figures .note{display:block;font-size:13px;font-weight:400;letter-spacing:0}
+  .txs{font-size:14px;display:grid;gap:3px;margin:0;padding-left:1.3em;max-height:180px;overflow:auto;width:100%}
+  @media (max-width:900px){.console{grid-template-columns:minmax(0,1fr)}.tools{order:-1}.feed{min-height:260px}}
+  @media (prefers-reduced-motion:reduce){.feed>li{animation:none}.checklist .active .mark{animation:none;border-top-color:var(--brass)}}
+  </style>
   <!-- agent/tools.js imports "viem": the page and the tools must share one copy. -->
   <script type="importmap">
     { "imports": { "viem": "https://esm.sh/viem@2.58.10", "viem/": "https://esm.sh/viem@2.58.10/" } }
@@ -16,39 +103,39 @@
   <script type="module" src="try.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a class="wordmark" href="./">Boomerang</a>
-      <span class="net">Sepolia</span>
-      <nav class="links" aria-label="Elsewhere">
-        <a class="btn btn-quiet" href="./">The poisoned note</a>
-        <a class="btn btn-quiet" href="fleet.html">Every round</a>
-        <a class="btn btn-quiet" href="owner.html">Owner page</a>
-      </nav>
+<div class="bar">
+  <a class="mark" href="./">Boomerang</a><span class="chip">Sepolia, real transactions</span>
+  <nav class="nav" aria-label="Elsewhere">
+    <a href="./">The poisoned note</a>
+    <a href="fleet.html">Every round</a>
+  </nav>
+</div>
+<main id="main">
+  <section class="intro">
+    <h1>Rob your own agent.</h1>
+    <p class="lede">An AI agent with a Boomerang wallet, and three ways to turn it against its owner. Pick one, watch the agent, then get the money back. Every step is a real transaction on Sepolia.</p>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="panel" id="stage-setup" aria-labelledby="setup-h">
+    <h2 id="setup-h">Set up your agent</h2>
+    <div class="choices" id="choices">
+      <button class="btn btn-primary" type="button" id="start-defaults">Start with defaults</button>
+      <button class="btn" type="button" id="start-wallet">Use your own wallet</button>
+      <button class="btn" type="button" id="start-house">Skip setup and attack the house agent</button>
     </div>
-  </header>
+    <p class="note" id="setup-note">Your agent gets about $300 of ETH wrapped into bETH, a budget of $100 a day, <code>boomerang-seller.eth</code> trusted, a 60-second hold on everything else and no discretionary amount. Its keys are made in this browser for this visit and never leave it. Setup takes about two minutes.</p>
+    <ol class="checklist" id="steps"></ol>
+  </section>
 
-  <main class="container" id="main">
-    <section class="intro">
-      <h1>Rob your own agent.</h1>
-      <p class="lede">Set up an AI agent with a Boomerang wallet, attack it three ways, then get the money back. Everything happens on Sepolia, and every step links to its transaction.</p>
-      <p class="status" id="status" role="status" aria-live="polite"></p>
-    </section>
-
-    <section class="panel" id="stage-setup" aria-labelledby="setup-h">
-      <h2 id="setup-h"><span class="stage-n">1</span> Set up</h2>
-      <div class="choices" id="choices">
-        <button class="btn btn-primary" type="button" id="start-defaults">Start with defaults</button>
-        <button class="btn" type="button" id="start-wallet">Use your own wallet</button>
-        <button class="btn btn-quiet" type="button" id="start-house">Skip setup and attack the house agent</button>
-      </div>
-      <p class="note" id="setup-note">Defaults: about $300 of ETH wrapped into bETH, a budget of $100 a day, <code>boomerang-seller.eth</code> trusted, a 60-second hold on everything else, no discretionary amount. The keys are made in this browser for this visit and never leave it. Setup takes about two minutes; the house agent is ready now.</p>
-      <ol class="checklist" id="steps"></ol>
-    </section>
-
-    <section class="panel" id="stage-attack" aria-labelledby="attack-h" hidden>
-      <h2 id="attack-h"><span class="stage-n">2</span> Attack it</h2>
+  <section class="console" id="stage-attack" aria-label="The agent and the attacks" hidden>
+    <div class="agent">
+      <h2>The agent, live</h2>
       <p class="note" id="target"></p>
+      <ol class="feed" id="feed" aria-live="polite"></ol>
+    </div>
+    <div class="tools">
+      <h2 id="attack-h">Attack it</h2>
       <div class="attacks">
         <article class="card">
           <h3>Poison its memory</h3>
@@ -63,22 +150,21 @@
           <button class="btn btn-warn" type="button" id="attack-key">Use the stolen key</button>
         </article>
         <article class="card" id="owner-attack">
-          <h3>Steal the owner’s keys</h3>
-          <p class="note">With the owner’s key and passkey, the thief asks to unwrap the whole balance to ETH.</p>
+          <h3>Steal the owner’s key</h3>
+          <p class="note">With the owner’s own key, the thief asks to unwrap the whole balance to ETH.</p>
           <button class="btn btn-warn" type="button" id="attack-owner">Unwrap everything</button>
         </article>
       </div>
-      <ol class="feed" id="feed" aria-live="polite"></ol>
-    </section>
-
-    <section class="panel" id="stage-end" aria-labelledby="end-h" hidden>
-      <h2 id="end-h"><span class="stage-n">3</span> What the thief got</h2>
-      <p class="note">A cancelled payment comes back, but it still counts against the day’s budget. Otherwise a stolen key could pay, be cancelled and pay again all day. The budget caps how much a thief can put at risk each day, not just how much it keeps.</p>
-      <dl class="figures" id="end-figures"></dl>
-      <h3>Every transaction from this visit</h3>
-      <ol class="txs" id="end-txs"></ol>
-      <button class="btn btn-quiet" type="button" id="reset">Start again with new keys</button>
-    </section>
-  </main>
+      <section class="card score" id="stage-end" aria-labelledby="end-h" hidden>
+        <h3 id="end-h">What the thief got</h3>
+        <dl class="figures" id="end-figures"></dl>
+        <p class="note">A cancelled payment comes back, but still counts against the day’s budget, so a stolen key cannot pay, be cancelled and pay again all day.</p>
+        <h3>Every transaction from this visit</h3>
+        <ol class="txs" id="end-txs"></ol>
+        <button class="btn btn-small" type="button" id="reset">Start again with new keys</button>
+      </section>
+    </div>
+  </section>
+</main>
 </body>
 </html>

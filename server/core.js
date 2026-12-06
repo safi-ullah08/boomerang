@@ -181,7 +181,9 @@ export function makeApp({ env, anthropic, client, funder, watcher, deployment, n
   /** One request: CORS, the session, the route. Returns [status, headers, body]; the body always has the session. */
   return async function handle(route, { method, headers = {}, body }) {
     const origin = headers.origin;
-    const cors = origin && origins.includes(origin)
+    // The server's own pages may call it too: the site is also served from the same Vercel project.
+    const own = origin && headers.host && origin === `https://${headers.host}`;
+    const cors = origin && (own || origins.includes(origin))
       ? { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type, x-session', vary: 'Origin' }
       : {};
     if (origin && !cors['access-control-allow-origin']) return [403, {}, { error: 'This origin may not use the try-it server.' }];
