@@ -346,23 +346,6 @@ Evidence to cite in the video: [Real AI Agents with Fake Memories](https://arxiv
 
 How the demo is built: the scenarios are staged and the transactions are real. A scripted agent and a bare interface drive real transactions against the deployed contracts, with the transaction hash shown beside each step. The watcher is a small event listener with one rule, cancel any held payment to an unlisted address. A shortened hold is stated on screen, and anything mocked is named.
 
-**The open key challenge**
-
-- The project is named Boomerang. The line that goes with it: even with a stolen key, the money comes back.
-- The idea: publish the agent's private key in the README and on the demo page, on testnet, with the invitation "here is the agent's key, try to drain the wallet".
-- Why it sets the project apart: for the other agent-wallet entries a leaked key is the end. Here it is the claim being tested, and a judge can test it themselves.
-- What an attacker with the key can do: spend up to the budget, see payments to strangers held and then cancelled, and have an unwrap refused.
-- The page shows a live count: attempts made, and funds lost.
-
-What has to be true for the count to stay at zero:
-
-- Gas: the agent's account must not hold plain ETH that the key can send away. Use a relayer or an automatic top-up.
-- The watcher stays running, with its own gas, or held payments settle.
-- The discretionary budget is off for this wallet, since it pays out instantly and finally.
-- Batch cancel works, because strangers will send many small payments.
-- Swaps are the open risk. A key holder can swap back and forth and lose value to fees and price movement on every round, inside the slippage limit. Either the challenge wallet has no swap right, or the swap cap listed under open decisions is settled first.
-- The budget can still be used up by attackers, which stops the honest agent until the window resets. That is a nuisance, not a loss, and the page should say so.
-
 ## Open decisions and risks
 
 Most points below were settled by the build; each says what the code does. Four are still open: the owner's own cancel, a lost passkey, the real upgrade signers and an identity check at the exit.

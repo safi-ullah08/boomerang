@@ -423,23 +423,6 @@ blockquote{margin:16px 0;padding:8px 16px;border-left:3px solid var(--accent);ba
 <li>Sources: <a href="https://www.cnbc.com/2026/11/03/binance-co-ceo-teng-says-hackers-used-fake-job-interviews-to-steal-6point3-billion-in-crypto.html">CNBC, 3 November 2026</a> and <a href="https://cryptobriefing.com/binance-attacker-compromised-computer-ai-tool/">Crypto Briefing</a>. Read Binance's report before quoting details on a slide.</li>
 </ul>
 <p>How the demo is built: the scenarios are staged and the transactions are real. A scripted agent and a bare interface drive real transactions against the deployed contracts, with the transaction hash shown beside each step. The watcher is a small event listener with one rule, cancel any held payment to an unlisted address. A shortened hold is stated on screen, and anything mocked is named.</p>
-<p><strong>The open key challenge</strong></p>
-<ul>
-<li>The project is named Boomerang. The line that goes with it: even with a stolen key, the money comes back.</li>
-<li>The idea: publish the agent's private key in the README and on the demo page, on testnet, with the invitation "here is the agent's key, try to drain the wallet".</li>
-<li>Why it sets the project apart: for the other agent-wallet entries a leaked key is the end. Here it is the claim being tested, and a judge can test it themselves.</li>
-<li>What an attacker with the key can do: spend up to the budget, see payments to strangers held and then cancelled, and have an unwrap refused.</li>
-<li>The page shows a live count: attempts made, and funds lost.</li>
-</ul>
-<p>What has to be true for the count to stay at zero:</p>
-<ul>
-<li>Gas: the agent's account must not hold plain ETH that the key can send away. Use a relayer or an automatic top-up.</li>
-<li>The watcher stays running, with its own gas, or held payments settle.</li>
-<li>The discretionary budget is off for this wallet, since it pays out instantly and finally.</li>
-<li>Batch cancel works, because strangers will send many small payments.</li>
-<li>Swaps are the open risk. A key holder can swap back and forth and lose value to fees and price movement on every round, inside the slippage limit. Either the challenge wallet has no swap right, or the swap cap listed under open decisions is settled first.</li>
-<li>The budget can still be used up by attackers, which stops the honest agent until the window resets. That is a nuisance, not a loss, and the page should say so.</li>
-</ul>
 <h2 id="open-decisions-and-risks">Open decisions and risks</h2>
 <p>Fourteen points are still undecided. The first seven change the contract design, so they should be settled before coding starts.</p>
 <ul>
