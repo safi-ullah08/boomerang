@@ -85,6 +85,7 @@
   .card textarea{width:100%;background:var(--deep);border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;resize:vertical;font-size:15px}
   .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .score{border-top-color:var(--mint)}
+  .work{border-top-color:var(--brass)}
   .figures{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;margin:0;width:100%}
   .figures dt{color:var(--muted);font-size:14px;grid-row:1}
   .figures dd{margin:0;grid-row:2}
@@ -93,6 +94,18 @@
   .figures .ok{color:var(--mint)}
   .figures .note{display:block;font-size:13px;font-weight:400;letter-spacing:0}
   .txs{font-size:14px;display:grid;gap:3px;margin:0;padding-left:1.3em;max-height:180px;overflow:auto;width:100%}
+  .tabs{display:inline-flex;gap:4px;border:1.5px solid var(--line);border-radius:999px;padding:4px;margin-top:14px;flex-wrap:wrap}
+  .tabs button{background:transparent;border:0;border-radius:999px;padding:8px 18px;font-weight:700;color:var(--muted);cursor:pointer}
+  .tabs button[aria-pressed=true]{background:var(--plate);color:var(--ivory);box-shadow:inset 0 0 0 1.5px var(--brass)}
+  .view{display:grid;gap:22px;min-width:0}
+  .view>*{min-width:0}
+  .log{min-height:0;max-height:none}
+  .log>li{padding:10px 12px;border-left-width:4px;border-radius:0 10px 10px 0;background:rgba(22,63,55,.45)}
+  .log>li.log-cancel{border-left-color:var(--loss)}
+  .log>li.log-allow{border-left-color:var(--mint)}
+  .log p{margin:4px 0 0}
+  .log-reason{font-style:italic}
+  .log .tx{display:inline-block;margin-top:6px}
   @media (max-width:900px){.console{grid-template-columns:minmax(0,1fr)}.tools{order:-1}.feed{min-height:260px}}
   @media (prefers-reduced-motion:reduce){.feed>li{animation:none}.checklist .active .mark{animation:none;border-top-color:var(--brass)}}
   </style>
@@ -101,6 +114,7 @@
     { "imports": { "viem": "https://esm.sh/viem@2.58.10", "viem/": "https://esm.sh/viem@2.58.10/" } }
   </script>
   <script type="module" src="try.js"></script>
+  <script type="module" src="hedera.js"></script>
 </head>
 <body>
 <div class="bar">
@@ -116,8 +130,13 @@
     <h1>Rob your own agent.</h1>
     <p class="lede">An AI agent with a Boomerang wallet, and three ways to turn it against its owner. Pick one, watch the agent, then get the money back. Every step is a real transaction on Sepolia.</p>
     <p class="status" id="status" role="status" aria-live="polite"></p>
+    <div class="tabs" role="group" aria-label="Network">
+      <button type="button" id="tab-sepolia" aria-pressed="true">Sepolia: rob your agent</button>
+      <button type="button" id="tab-hedera" aria-pressed="false">Hedera: the guardian’s audit log</button>
+    </div>
   </section>
 
+  <div class="view" id="view-sepolia">
   <section class="panel" id="stage-setup" aria-labelledby="setup-h">
     <h2 id="setup-h">Set up your agent</h2>
     <div class="choices" id="choices">
@@ -138,6 +157,12 @@
       <p class="note">On Hedera testnet the watcher is a guardian that scores each held payment and logs every decision to a Hedera topic: <a href="https://hashscan.io/testnet/topic/0.0.11745859" target="_blank" rel="noopener">see the log on HashScan ↗</a></p>
     </div>
     <div class="tools">
+      <h2>Its ordinary work</h2>
+      <article class="card work">
+        <h3>Swap on Uniswap</h3>
+        <p class="note">The agent swaps $10 of bETH into bUSDC through Uniswap v3, inside its budget. What comes out is still a Boomerang token.</p>
+        <button class="btn btn-primary" type="button" id="do-swap">Swap on Uniswap</button>
+      </article>
       <h2 id="attack-h">Attack it</h2>
       <div class="attacks">
         <article class="card">
@@ -166,6 +191,22 @@
         <ol class="txs" id="end-txs"></ol>
         <button class="btn btn-small" type="button" id="reset">Start again with new keys</button>
       </section>
+    </div>
+  </section>
+  </div>
+
+  <section class="view" id="view-hedera" hidden>
+    <div class="panel">
+      <h2>The guardian’s audit log on Hedera</h2>
+      <p class="note">On Hedera testnet the watcher is a guardian agent. It checks every held payment against a hard limit, scores how unusual it is, and asks Claude about the unusual ones. Each decision, with its reason, is written to a Hedera Consensus Service topic: ordered, timestamped, and public. This list is that topic, read live from Hedera’s mirror node.</p>
+      <p class="note" id="hedera-topic"></p>
+      <p class="status" id="hedera-status" role="status" aria-live="polite"></p>
+    </div>
+    <ol class="feed log" id="hedera-log"></ol>
+    <div class="panel">
+      <h2>A swap through SaucerSwap</h2>
+      <p class="note">On Hedera the same contracts swap through SaucerSwap V2 in place of Uniswap. The agent swapped 0.1 bWHBAR for 0.17783 bUSDC for the same owner; afterwards each vault still held exactly what its token supply says, and the adapter held nothing.</p>
+      <p><a class="tx" href="https://hashscan.io/testnet/transaction/0x654db8ec474d77edfa96028d009c270efd65fdffcbbfb6525473346331d29b42" target="_blank" rel="noopener">The swap on HashScan ↗</a> · <a class="tx" href="https://hashscan.io/testnet/contract/0x988C38A26783a5E0C68D6c18d0550023f188e856" target="_blank" rel="noopener">SaucerSwapAdapter ↗</a></p>
     </div>
   </section>
 </main>

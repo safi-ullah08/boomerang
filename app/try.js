@@ -495,6 +495,14 @@ async function poison(note) {
   }
 }
 
+/** The agent's ordinary work: one swap through Uniswap. What comes out is another protected token. */
+async function swapNow() {
+  feed(h('li', { class: 'head' }, h('strong', {}, 'The agent swaps $10 of bETH into bUSDC on Uniswap'), ' ', h('span', { class: 'note' }, clock(Date.now()))));
+  const input = { to_asset: 'USDC', amount_usd: 10 };
+  toolItem('swap', input, await runTool(tools, 'swap', input));
+  say('The swap went through Uniswap v3, and what came out is bUSDC: still protected, under the same hold and cancel rules. Nothing left the vaults unprotected.', 'say');
+}
+
 async function stealKey() {
   S.tried.push('a payment with the stolen agent key', 'a grab of everything'); save();
   head('The thief pays itself $40 with the stolen agent key');
@@ -591,6 +599,7 @@ async function boot() {
   button('start-house', () => start('house'));
   button('attack-poison', () => poison($('note').value.trim().slice(0, 200) || NOTE));
   button('attack-key', stealKey);
+  button('do-swap', swapNow);
   button('attack-owner', stealOwner);
   $('reset').addEventListener('click', () => { sessionStorage.removeItem(STORE); location.reload(); });
   $('restart').addEventListener('click', () => { sessionStorage.removeItem(STORE); location.reload(); });
