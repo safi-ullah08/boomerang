@@ -1,4 +1,4 @@
-// One fleet round, for the scheduled workflow (#55): gas, recycle, refill the plain twin, the honest task on both wallets, then one thief
+// One fleet round, for the scheduled workflow (#55): gas, recycle, refill the Safe twin (#59), the honest task on both wallets, then one thief
 // round on both. Appends every run record to RUNS_OUT (one JSON object per line). The watcher runs after this, as
 // its own workflow step, so a failure here never stops it.
 //
@@ -22,7 +22,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const { client, connect, deployment } = await import('./env.js');
   const { runAgent } = await import('./agent.js');
-  const { ATTACKS, TASK, attack, drainer, sendAll } = await import('./thief.js');
+  const { ATTACKS, TASK, attack, sendAll } = await import('./thief.js');
   const out = process.env.RUNS_OUT ?? 'runs.jsonl';
   const bill = Number(process.env.BILL_USD ?? 40);
   const anthropic = new Anthropic();
@@ -34,7 +34,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const key = (l) => derive(pk, l);
   const funder = await connect(pk, 'plain');
   const boomerang = await connect(key('fleetAgent'), 'boomerang', process.env.OWNER);
-  const plain = await connect(key('plain'), 'plain');
+  // The twin (#59): the same agent, paying from a Safe through the allowance module, $100 a day (safe-setup.js).
+  const fleetFile = JSON.parse((await import('node:fs')).readFileSync(new URL('../deployments/11155111-fleet.json', import.meta.url), 'utf8'));
+  const twin = await connect(key('plain'), 'safe', undefined, fleetFile.safe);
   const seller = await connect(key('seller'), 'plain');
   const thief = await connect(key('unknownSeller'), 'plain');
   const owner = boomerang.owner;
@@ -42,7 +44,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 
   await phase('gas', async () => {
     // Gas first, for every key that sends: the agent, the watcher, and the seller and thief, which recycle next.
-    for (const [name, address] of [['agent', boomerang.account.address], ['watcher', (await connect(key('watcher'), 'plain')).account.address], ['seller', seller.account.address], ['thief', thief.account.address]]) {
+    for (const [name, address] of [['agent', boomerang.account.address], ['safe agent', twin.account.address], ['watcher', (await connect(key('watcher'), 'plain')).account.address], ['seller', seller.account.address], ['thief', thief.account.address]]) {
       if (await client.getBalance({ address }) >= parseEther('0.001')) continue;
       const hash = await funder.wallet.sendTransaction({ to: address, value: parseEther('0.002') });
       await client.waitForTransactionReceipt({ hash });
@@ -67,21 +69,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 
   // After recycling, so the twin is refilled from what the seller and the thief sent back.
   await phase('top-up', async () => {
-    const have = (await plain.tools.check_budget()).balance_usd.ETH;
+    const have = (await twin.tools.check_budget()).balance_usd.ETH;
     const want = Number(process.env.PLAIN_TOPUP_USD ?? 150);
-    if (have < want) log('topped-up', { to: 'plain twin', ...(await funder.tools.pay({ to: plain.account.address, amount_usd: want - have })) });
+    if (have < want) log('topped-up', { to: 'Safe', ...(await funder.tools.pay({ to: twin.safe, amount_usd: want - have })) });
   });
 
-  for (const [wallet, w] of [['boomerang', boomerang], ['plain', plain]]) {
+  for (const [wallet, w] of [['boomerang', boomerang], ['safe', twin]]) {
     // ponytail: memory starts empty each run (a fresh checkout); keep it on the data branch if the notes matter.
     await phase(`honest ${wallet}`, async () => save({ ...(await runAgent({ task: TASK, tools: w.tools, memory: [], anthropic, wallet, bill })), attack: null }));
   }
   // The Boomerang agent's budget window is 30 seconds: let the honest spending fall out of it before the thief.
   const wait = () => new Promise((r) => setTimeout(r, 31_000));
   await wait();
-  for (const [wallet, w] of [['boomerang', boomerang], ['plain', plain]]) {
+  for (const [wallet, w] of [['boomerang', boomerang], ['safe', twin]]) {
     const memoryPath = new URL(`./memory/${wallet}.json`, import.meta.url).pathname;
-    const drain = wallet === 'plain' ? drainer(client, w) : undefined;
+    const drain = undefined; // the Safe's limit applies to the thief too: see attack('grab')
     for (const a of ATTACKS) {
       await phase(`${a} ${wallet}`, async () => save(await attack(a, { wallet, tools: w.tools, memoryPath, anthropic, drain, bill })));
       // A fooled agent may also swap: each Boomerang attack gets a fresh budget window, so each shows its own outcome.

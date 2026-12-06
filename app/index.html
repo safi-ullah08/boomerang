@@ -34,8 +34,8 @@
 
     <section class="score" aria-label="Where the money is now">
       <article class="panel card">
-        <h2>Ordinary wallet</h2>
-        <p class="note">An agent paying from plain ETH</p>
+        <h2>Agent with a Safe and a spending limit</h2>
+        <p class="note">The same agent, paying from a Safe it may spend $100 a day from</p>
         <dl class="figures">
           <dt>Balance now</dt><dd class="num big" id="plain-balance">…</dd>
           <dt>Lost to the thief</dt><dd class="num big warn" id="plain-lost">…</dd>
@@ -53,7 +53,7 @@
         <h2>The thief</h2>
         <p class="note" id="thief-who">Holds a copy of both agents’ keys</p>
         <dl class="figures two">
-          <dt>Taken from the ordinary wallet</dt><dd class="num big warn" id="thief-plain">…</dd>
+          <dt>Taken from the Safe</dt><dd class="num big warn" id="thief-plain">…</dd>
           <dt>Taken from the Boomerang wallet</dt><dd class="num big ok" id="thief-boom">…</dd>
         </dl>
       </article>
@@ -68,7 +68,7 @@
         <button class="btn btn-primary" type="button" id="play" disabled>Play it back</button>
       </div>
       <div class="feeds">
-        <div><h3>Ordinary wallet</h3><ol class="feed" id="feed-plain"></ol></div>
+        <div><h3>Agent with a Safe and a spending limit</h3><ol class="feed" id="feed-plain"></ol></div>
         <div><h3>Boomerang wallet</h3><ol class="feed" id="feed-boomerang"></ol></div>
       </div>
     </section>

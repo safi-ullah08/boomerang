@@ -24,8 +24,8 @@ export const deployment = JSON.parse(readFileSync(process.env.DEPLOYMENT ?? new 
  * A wallet's tools. `boomerang`: `key` is an agent key spending its owner's protected tokens. `plain`: `key` is an
  * ordinary account spending its own ETH.
  */
-export async function connect(key, mode = 'boomerang', owner = process.env.OWNER) {
-  if (!['boomerang', 'plain'].includes(mode)) throw new Error('the wallet mode is boomerang or plain');
+export async function connect(key, mode = 'boomerang', owner = process.env.OWNER, safe = process.env.SAFE) {
+  if (!['boomerang', 'plain', 'safe'].includes(mode)) throw new Error('the wallet mode is boomerang, plain or safe');
   const account = privateKeyToAccount(key);
   const wallet = createWalletClient({ account, chain, transport: http(rpc) });
   if (mode === 'boomerang' && !owner) {
@@ -35,6 +35,6 @@ export async function connect(key, mode = 'boomerang', owner = process.env.OWNER
     });
     if (/^0x0+$/.test(owner)) throw new Error(`${account.address} is not an agent key: set OWNER or use the plain mode`);
   }
-  if (mode === 'plain') owner = undefined;
-  return { account, wallet, owner, tools: makeTools({ client, wallet, ensClient, deployment, mode, owner }) };
+  if (mode !== 'boomerang') owner = undefined;
+  return { account, wallet, owner, safe, tools: makeTools({ client, wallet, ensClient, deployment, mode, owner, safe }) };
 }

@@ -6,5 +6,6 @@
   "thiefName": "boomerang-unknown-seller.eth",
   "seller": "0x2cEAC4f662f0d51f088f13278287379dA8c31345",
   "watcher": "0x81A27cB95EDd58105cde5c2bcEec0819d0637115",
-  "runs": "https://raw.githubusercontent.com/safi-ullah08/boomerang/fleet-data/runs.json"
+  "runs": "https://raw.githubusercontent.com/safi-ullah08/boomerang/fleet-data/runs.json",
+  "safe": "0x9549981A7b7C304B8b0DDC4e049676BE10847799"
 }
