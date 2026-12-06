@@ -177,3 +177,54 @@ dialog h2 { font-size: var(--text-lg); font-weight: 600; }
 @media (max-width: 60rem) { .attacks { grid-template-columns: 1fr; } }
 /* A grid item is as wide as its longest unbreakable line by default: let long addresses and links wrap instead. */
 main > * { min-width: 0; }
+
+/* ---------------------------------------------------------------- the baize look, over everything above */
+html { background: var(--color-paper-3); }
+body { background: radial-gradient(120% 90% at 50% 10%, #14392f 0%, var(--color-paper) 55%, var(--color-paper-3) 100%) fixed; font-size: 1.0625rem; }
+.topbar { background: color-mix(in oklab, var(--color-paper-3) 82%, transparent); backdrop-filter: blur(10px); }
+.wordmark { font-weight: 700; font-size: var(--text-lg); letter-spacing: -0.01em; }
+.net { color: var(--color-paper-3); background: var(--color-accent); border-radius: var(--radius-pill); padding: 1px 10px; font-weight: 600; }
+.btn { border-radius: var(--radius-pill); font-weight: 600; }
+.btn-primary:hover { color: var(--color-accent-ink); }
+.btn-quiet:hover, .btn:hover { background: var(--color-paper-3); }
+input, select, textarea { background: var(--color-paper-3); color: var(--color-ink); }
+.tag { border-radius: var(--radius-pill); padding-inline: 10px; font-weight: 600; }
+.tag-ok { color: var(--color-success); }
+.tag-cancelled { background: var(--color-ok-soft); color: var(--color-success); }
+.panel h2 { letter-spacing: -0.015em; }
+code, .mono { font-size: 0.86em; }
+
+/* The landing page */
+.intro { gap: var(--space-md); padding-block: var(--space-xl) var(--space-sm); }
+.intro h1 { font-size: clamp(2.5rem, 6.4vw, 5rem); font-weight: 800; line-height: 0.98; letter-spacing: -0.035em; font-variation-settings: "wdth" 88; }
+.lede { color: var(--color-muted); max-width: 44rem; }
+.headline { font-size: clamp(1.25rem, 2.3vw, 1.75rem); font-weight: 700; letter-spacing: -0.015em; max-width: 40ch; }
+.score { align-items: stretch; }
+.score .card { padding: var(--space-lg); }
+.score .card:nth-child(1) { border-color: color-mix(in oklab, var(--color-warn) 55%, var(--color-rule)); }
+.score .card:nth-child(2) { border-color: var(--color-success); }
+.score .thief { background: var(--color-paper-3); border-style: dashed; }
+.score .figures { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: var(--space-sm); }
+.score .figures dd { text-align: left; margin-bottom: var(--space-sm); }
+.score .figures .big { font-size: clamp(2.1rem, 4.4vw, 3.75rem); font-weight: 800; line-height: 1; letter-spacing: -0.035em; font-variation-settings: "wdth" 84; }
+.feeds > div { background: var(--color-paper-3); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); padding: var(--space-md); min-width: 0; }
+.feeds h3 { margin-top: 0; }
+.feed > li { border-left-width: 3px; }
+.feed > li.head { font-weight: 600; }
+.feed > li.tool code { color: var(--color-accent); }
+.feed .planted { background: var(--color-warn-soft); border-radius: 0 8px 8px 0; padding: 4px 8px; }
+.tx { color: var(--color-ink); }
+.round summary { font-weight: 600; }
+
+/* The try-it page */
+.stage-n { background: var(--color-accent); font-weight: 700; }
+.attacks .card { background: var(--color-paper-3); border: var(--rule-hair) solid var(--color-rule); border-top: 3px solid var(--color-warn); border-radius: var(--radius-card); padding: var(--space-md); }
+.attacks .card h3 { margin-top: 0; font-size: var(--text-lg); }
+.attacks textarea { background: var(--color-paper); color: var(--color-ink); border-color: var(--color-rule-strong); border-radius: 8px; }
+#stage-end .figures .big { font-size: var(--text-2xl); }
+.key { background: var(--color-paper-3); }
+@media (max-width: 40rem) {
+  .score .card { padding: var(--space-md); }
+  .score .figures .big { font-size: 2rem; }
+  .net { display: none; }
+}

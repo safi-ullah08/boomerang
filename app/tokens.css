@@ -1,20 +1,21 @@
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap");
 :root {
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
   --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
   --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --color-error: oklch(52% 0.19 27); --color-success: oklch(50% 0.12 150);
+  --color-error: #f0645a; --color-success: #8fe3c8;
   --container: 1200px; --gutter: 40px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
-  /* The project's design sheet, as in docs/diagrams. */
-  --color-paper: #f3f5f4; --color-paper-2: #ffffff; --color-paper-3: #e7ecea;
-  --color-ink: #16211f; --color-ink-2: #2c3835; --color-muted: #56635f;
-  --color-rule: #c9d1ce; --color-rule-strong: #8a9793;
-  --color-accent: #0b6e63; --color-accent-ink: #ffffff; --color-accent-soft: #d6ece8; --color-focus: #0b6e63;
-  --color-warn: #b3261e; --color-warn-soft: #f6dedb; --color-ok-soft: #dcefe2; --color-held-soft: #f3e7c9; --color-held-ink: #6b4e0f;
-  --font-display: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; --font-body: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; --font-outlier: var(--font-body);
+  /* Green baize, ivory, brass: the look of the demo animation. Mint is money that came back, red is money that is gone. */
+  --color-paper: #0f2e29; --color-paper-2: #163f37; --color-paper-3: #0b2521;
+  --color-ink: #f3efe3; --color-ink-2: #fffdf6; --color-muted: #a9bdb6;
+  --color-rule: #2c5a52; --color-rule-strong: #4a7a70;
+  --color-accent: #e0a93b; --color-accent-ink: #0f2e29; --color-accent-soft: rgb(224 169 59 / 0.16); --color-focus: #e0a93b;
+  --color-warn: #f0645a; --color-warn-soft: rgb(240 100 90 / 0.16); --color-ok-soft: rgb(143 227 200 / 0.16); --color-held-soft: rgb(224 169 59 / 0.18); --color-held-ink: #f0c566;
+  --font-display: "Bricolage Grotesque", ui-rounded, "Avenir Next", "Segoe UI", system-ui, sans-serif; --font-body: "Bricolage Grotesque", ui-rounded, "Avenir Next", "Segoe UI", system-ui, sans-serif; --font-outlier: var(--font-body);
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --radius-card: 4px; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: none;
+  --radius-card: 14px; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: none;
   --tracking-display: -0.02em;
 }
