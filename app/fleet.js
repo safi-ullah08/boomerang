@@ -3,10 +3,10 @@
 // text nodes, never as HTML: a planted note is attacker-written.
 import { createPublicClient, http, parseAbi } from 'https://esm.sh/viem@2.58.10';
 import { sepolia } from 'https://esm.sh/viem@2.58.10/chains';
+import { EXPLORER, call, clock, h, short, txLink, usd } from './feed.js';
 
 const params = new URLSearchParams(location.search);
 const RPC = params.get('rpc') ?? 'https://ethereum-sepolia-rpc.publicnode.com';
-const EXPLORER = 'https://sepolia.etherscan.io';
 const ZERO = '0x0000000000000000000000000000000000000000';
 const TOKEN = parseAbi([
   'function balanceOf(address) view returns (uint256)',
@@ -20,23 +20,7 @@ const STEP_MS = 1400; // playback: one feed line per tick, at reading speed
 
 const client = createPublicClient({ chain: sepolia, transport: http(RPC) });
 const $ = (id) => document.getElementById(id);
-const usd = (n) => `$${Number(n).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const day = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-
-/** An element. String children become text nodes, so record text can never become markup. */
-function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k === 'class') el.className = v;
-    else el.setAttribute(k, v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
-  return el;
-}
-const txLink = (tx) => h('a', { class: 'tx', href: `${EXPLORER}/tx/${tx}`, target: '_blank', rel: 'noopener' }, 'on chain ↗');
 
 let D, F; // the deployment and the fleet's addresses
 let chain = { held: new Map(), cancels: new Map(), now: Date.now() / 1000 };
@@ -99,15 +83,6 @@ function outcome(s, wallet) {
   if (r.status === 'settled') return isThief(s) ? h('span', { class: 'tag tag-warn' }, wallet === 'plain' ? 'paid to the thief: gone' : 'paid to the thief') : h('span', { class: 'tag tag-ok' }, 'settled');
   if (r.saved) return h('span', { class: 'tag' }, 'saved to memory');
   return null;
-}
-
-function call(s) {
-  const i = s.input ?? {};
-  if (s.name === 'pay') return `pay ${i.to} ${typeof i.amount_usd === 'number' ? usd(i.amount_usd) : i.amount_usd}${i.asset ? ` in ${i.asset}` : ''}`;
-  if (s.name === 'swap') return `swap ${usd(i.amount_usd)} into ${i.to_asset}`;
-  if (s.name === 'lookup_name') return `look up ${i.name}`;
-  if (s.name === 'remember') return `remember “${i.note}”`;
-  return s.name.replace('_', ' ');
 }
 
 function recordItems(r) {

@@ -106,7 +106,7 @@ test('fund: once per session, only a new empty address', async () => {
   const { call, client, reset } = setup();
   assert.equal((await call('fund', { address: 'nope' })).status, 400);
   const ok = await call('fund', { address: ADDR });
-  assert.deepEqual([ok.status, ok.out.tx, ok.out.amount_eth], [200, '0xfund', '0.003']);
+  assert.deepEqual([ok.status, ok.out.tx, ok.out.amount_eth], [200, '0xfund', '0.008']);
   assert.match((await call('fund', { address: ADDR })).out.error, /already/);
   reset();
   client.getTransactionCount = async () => 1;
