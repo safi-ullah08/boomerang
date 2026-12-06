@@ -36,7 +36,7 @@ jobs:
           k=$(node fleet.js --key watcher)
           echo "::add-mask::$k"
           echo "WATCHER_KEY=$k" >> "$GITHUB_ENV"
-          echo "FROM_BLOCK=$(node --input-type=module -e 'import { createPublicClient, http } from "viem"; console.log(await createPublicClient({ transport: http(process.env.RPC_URL) }).getBlockNumber())')" >> "$GITHUB_ENV"
+          echo "FROM_BLOCK=$(node --input-type=module -e 'import { createPublicClient, http } from "viem"; console.log(String(await createPublicClient({ transport: http(process.env.RPC_URL) }).getBlockNumber()))')" >> "$GITHUB_ENV"
       - name: Recycle, top up, honest task, thief round
         working-directory: agent
         continue-on-error: true
