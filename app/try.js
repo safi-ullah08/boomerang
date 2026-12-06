@@ -583,7 +583,7 @@ async function boot() {
     status(`${cfg.runs_left} agent runs left in this visit.`);
   } catch (e) {
     W = F.watcher;
-    status(`${e.message} Setup and the poisoned-memory attack need it; the house agent’s stolen-key attack works without it.`, true);
+    status(`${e.message} ${F.agentKey ? 'Setup and the poisoned-memory attack need it; the house agent’s stolen-key attack works without it.' : 'Setup and the attacks need it.'}`, true);
   }
   if (S.mode) {
     status('Picking up where you left off…');
