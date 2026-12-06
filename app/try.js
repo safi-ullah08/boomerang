@@ -188,6 +188,8 @@ async function nonceAtLeast(n) {
 
 const ethFor = async (usdUnits) => (usdUnits * 10n ** 18n) / (await read(D.priceReference, PRICE, 'valueInUsdc', [zeroAddress, 10n ** 18n]));
 const balance = (address) => client.getBalance({ address });
+/** What a throwaway owner needs: about $300 of ETH to wrap at the pool's price, plus gas for the setup. */
+const NEED_ETH = '0.009';
 
 /** The setup, as steps that each know whether they are done, so a visitor who comes back resumes where it stopped. */
 function steps() {
@@ -208,12 +210,26 @@ function steps() {
   ];
   return [
     {
-      label: 'Wallet funded by the try-it server',
+      // No faucet: the visitor brings the Sepolia ETH. With their own wallet as the owner, that wallet only has to
+      // send gas to the key that relays the rule changes. With throwaway keys, the new owner needs the ETH to wrap too.
+      label: own ? 'Gas for this page’s keys, from your wallet' : 'Your agent’s owner funded with Sepolia ETH',
+      why: own
+        ? 'One small transfer from your wallet pays the gas for the keys this page makes.'
+        : `This page is not a faucet. It asks your browser wallet to send ${NEED_ETH} Sepolia ETH to the new owner, ${relay.address}. With no wallet, send it there yourself: setup carries on when it arrives.`,
       done: async () => (await balance(relay.address)) > 0n,
       run: async () => {
-        const j = await api('fund', { address: relay.address });
-        track(`Fund ${short(relay.address)} with ${j.amount_eth} ETH`, j.tx);
-        await receipt(j.tx);
+        if (own) {
+          await sendEth('Gas for this page’s keys', ownerWallet, relay.address, parseEther('0.001'));
+          return;
+        }
+        if (window.ethereum) {
+          const funder = await connectWallet();
+          await sendEth(`Fund ${short(relay.address)} with ${NEED_ETH} ETH`, funder, relay.address, parseEther(NEED_ETH));
+          return;
+        }
+        status(`Send ${NEED_ETH} Sepolia ETH to ${relay.address}. Setup carries on when it arrives.`);
+        for (let i = 0; i < 200 && (await balance(relay.address)) === 0n; i++) await sleep(3000);
+        if ((await balance(relay.address)) === 0n) throw new Error(`No ETH has arrived at ${relay.address} yet.`);
       },
     },
     {
