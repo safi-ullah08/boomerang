@@ -98,6 +98,8 @@ The thief holds a copy of each wallet's key and pays itself at `THIEF` (default 
 
 The plain twin is an ordinary account holding ETH, spent with its own key (`PLAIN_KEY`), and it runs the same agent with `WALLET_MODE=plain`. It has its own key rather than the Boomerang agent's because a grab empties it, and that would leave the Boomerang agent with no gas.
 
+The fleet's Boomerang agent is a second agent key, `fleetAgent` (`script/AddFleetAgent.s.sol`): $100 a window, a window of 30 seconds, and no discretionary amount. So the demo can run round after round, every untrusted payment is held, and a grab of the whole wallet is refused.
+
 With `--attack all`, a round starts by sweeping the thief's ETH back to the funder and topping the plain twin up to `PLAIN_TOPUP_USD` (150). It prints one run record per attack, one per line, in the agent's shape plus `attack`.
 
 ## Test
