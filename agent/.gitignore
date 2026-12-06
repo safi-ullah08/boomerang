@@ -1,1 +1,3 @@
 node_modules/
+# Run state: what the agent and the thief wrote.
+memory/
