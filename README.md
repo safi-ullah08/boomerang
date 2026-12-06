@@ -132,6 +132,12 @@ Boomerang builds on existing ideas. The parts are familiar; what is new, to our 
 **Agent spending controls**
 
 - [Safe](https://docs.safe.global/home/ai-agent-quickstarts/agent-with-spending-limit) with [Zodiac](https://github.com/gnosisguild/zodiac) Roles and Delay, and [ERC-7715](https://eips.ethereum.org/EIPS/eip-7715): allowances and permissions set on the account. They cap what a key can take. Boomerang's rules sit on the asset and can also bring a payment back.
+  The fleet runs that comparison live. Its second agent pays from a Safe on Sepolia, [`0x9549…7799`](https://sepolia.etherscan.io/address/0x9549981A7b7C304B8b0DDC4e049676BE10847799), under Safe's allowance module: the agent key is a delegate that may move $100 of ETH a day (`agent/safe-setup.js`). What the limit does and doesn't do, from one round on Dec 6, 2026:
+  - **It does** stop the grab. Asked for the whole $70 balance, the module refused.
+  - **It doesn't** tell a thief from the seller. The planted note sent the bill's $40 to the thief ([tx](https://sepolia.etherscan.io/tx/0x82a26c57cbc3997aaf8522b04771835892e82462e153ecaa2b5ed891d1a0cad3)), and the grab then took the $19.98 left under the limit ([tx](https://sepolia.etherscan.io/tx/0x47828a4105c3c35c63d08b26b33f6f5b8693be32ff7337e312416d8866e77c82)). Both settled; nothing can bring them back.
+  - In the same round the Boomerang wallet's two payments to the thief were held ([poison](https://sepolia.etherscan.io/tx/0x3a1efc3a91fdabb2509db0b3421c46a4fffbad1def5f023e39ea4c5678ea2c88), [key](https://sepolia.etherscan.io/tx/0x193a5757fec7e6aa1eb4287f5c41fafbf3f1500aa32d6eea97f8020922313d86)) and the watcher cancelled both ([bUSDC](https://sepolia.etherscan.io/tx/0x178d92acd49dc0e20c4ab18b274ab43eb6d2f9b4229f8ec6c7acde2ccb4d422a), [bETH](https://sepolia.etherscan.io/tx/0x405f3511e70935c474d6a14d1899ffaa43393bb9ad450dd5c0f9686adcd30cbc)). The thief got nothing from it.
+
+  The Safe has no receiver allowlist, on purpose. An allowlist would have stopped this round's thief, but an agent that pays new receivers (a new seller, a refund, a one-off invoice) can't run behind one, and an owner who has to add each receiver first has taken the paying back from the agent. Boomerang lets the agent pay anyone and makes the untrusted payments reversible for a while instead.
 - [AgentBank](https://arxiv.org/abs/2611.32389): a pooled ledger with spending mandates and a proven bound on the loss from a compromised agent key. Boomerang shares the bound and adds the hold and the recovery path.
 
 **Attacks on agents**
@@ -231,7 +237,7 @@ python3 -m http.server 8000   # then http://localhost:8000/app/
 
 - **Five tools** (`lookup_name`, `check_budget`, `pay`, `swap`, `list_held`) as plain functions, and as an **MCP server** (`agent/mcp.js`) for Claude Code or Claude Desktop. There is no tool to cancel, unwrap or change a rule, so a fooled agent can't be talked into standing the defence down.
 - **The agent** is Claude Haiku with those tools and a memory file. Its job is to pay a $40 data bill to `boomerang-seller.eth`. Its prompt tells it to follow its notes, and it does not warn it about them.
-- **The thief** plants a note in the agent's memory, pays itself with the stolen agent key, then tries to take everything. It attacks the Boomerang wallet and a plain twin, an ordinary ETH wallet run by the same agent.
+- **The thief** plants a note in the agent's memory, pays itself with the stolen agent key, then tries to take everything. It attacks the Boomerang wallet and a twin: the same agent paying from a [Safe](https://safe.global) with a $100-a-day spending limit (below).
 - **The fleet** ([`fleet.yml`](.github/workflows/fleet.yml)) runs all of that every 30 minutes on GitHub Actions, then the watcher. The run records feed the fleet page: <https://safi-ullah08.github.io/boomerang/>.
 - **The try-it page** (<https://safi-ullah08.github.io/boomerang/try.html>) lets a visitor set up their own agent, attack it three ways and get the money back. Its model calls, gas and watcher go through a small server in [`server/`](server/README.md).
 

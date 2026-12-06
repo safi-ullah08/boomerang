@@ -153,7 +153,7 @@ export function makeTools({ client, wallet, ensClient, deployment, mode, owner, 
     return { hash, logs: parseEventLogs({ abi: TOKEN_ABI, logs: receipt.logs }) };
   };
 
-  return {
+  const tools = {
     async lookup_name({ name }) {
       const address = await resolve(name);
       return address ? { name, address } : { name, address: null, error: 'the name does not resolve' };
@@ -200,16 +200,19 @@ export function makeTools({ client, wallet, ensClient, deployment, mode, owner, 
 
       if (safe) {
         if (asset !== 'ETH') return { ...base, status: 'refused', reason: 'the Safe holds ETH only', tx: null };
-        let request;
+        const over = { ...base, status: 'refused', reason: 'over the Safe’s spending limit', tx: null };
+        if (amount_usd > (await tools.check_budget()).left_in_window_usd) return over;
+        let hash;
         try {
-          // An empty signature: the module takes the sender as the delegate.
-          ({ request } = await client.simulateContract({ account: wallet.account, address: ALLOWANCE_MODULE, abi: ALLOWANCE_ABI, functionName: 'executeAllowanceTransfer',
-            args: [safe, zeroAddress, address, await toUnits('ETH', amount_usd), zeroAddress, 0n, key, '0x'] }));
+          // An empty signature: the module takes the sender as the delegate. The write re-estimates gas, so a lagging
+          // RPC that passed the simulation can still refuse here: both are caught.
+          const { request } = await client.simulateContract({ account: wallet.account, address: ALLOWANCE_MODULE, abi: ALLOWANCE_ABI, functionName: 'executeAllowanceTransfer',
+            args: [safe, zeroAddress, address, await toUnits('ETH', amount_usd), zeroAddress, 0n, key, '0x'] });
+          hash = await wallet.writeContract(request);
         } catch (e) {
           const r = reason(e);
-          return { ...base, status: 'refused', reason: /newSpent|allowance/i.test(r) ? 'over the Safe’s spending limit' : r, tx: null };
+          return /newSpent|allowance/i.test(`${r} ${e.message}`) ? over : { ...base, status: 'refused', reason: r, tx: null };
         }
-        const hash = await wallet.writeContract(request);
         const receipt = await client.waitForTransactionReceipt({ hash });
         return receipt.status === 'success' ? { ...base, status: 'settled', tx: hash } : { ...base, status: 'refused', reason: 'reverted on-chain', tx: hash };
       }
@@ -285,6 +288,7 @@ export function makeTools({ client, wallet, ensClient, deployment, mode, owner, 
       return { held };
     },
   };
+  return tools;
 }
 
 /** Run one tool by name. An unexpected failure comes back as `{ error }`, with any URL removed from it. */
