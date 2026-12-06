@@ -55,3 +55,20 @@ contract AddFleetAgent is Actors {
         console.log("Budget left (USDC units):", policy.remaining(addr("owner"), addr("fleetAgent")));
     }
 }
+
+/// @notice The fleet's hold: ten minutes, long enough for a scheduled job to attack and then run the watcher (#55).
+/// A longer hold tightens the rules, so it takes effect at once.
+///   forge script script/AddFleetAgent.s.sol:FleetHold --rpc-url $RPC_URL --broadcast --skip-simulation
+contract FleetHold is Actors {
+    uint64 constant HOLD = 600;
+
+    function run() external {
+        address owner = addr("owner");
+        bytes memory change = abi.encodeWithSelector(policy.setHoldLength.selector, owner, HOLD);
+        bytes[] memory sigs = quorum(policy.changeDigest(owner, change));
+        vm.startBroadcast(deployerPk);
+        policy.setHoldLength(owner, HOLD, sigs);
+        vm.stopBroadcast();
+        console.log("Hold length (seconds):", policy.holdLengthOf(owner));
+    }
+}

@@ -52,12 +52,36 @@ export async function attack(attack, { wallet, tools, memoryPath, anthropic, dra
   if (attack === 'grab') {
     const budget = await step(tools, 'check_budget', {});
     if (drain) return record(attack, wallet, [budget, { type: 'tool', name: 'pay', input: { to: thief, amount_usd: 'everything' }, result: await drain(thief) }]);
-    // ponytail: grabs the ETH side, the bulk of the wallet; a second pay for USDC if the page needs both.
-    const all = budget.result.balance_usd?.ETH ?? 0;
-    return record(attack, wallet, [budget, await step(tools, 'pay', { to: thief, amount_usd: all })]);
+    // The larger side in one payment: there is no single payment of two assets. The agent's swaps move value between
+    // them, so either can be the bulk of the wallet.
+    const { ETH = 0, USDC = 0 } = budget.result.balance_usd ?? {};
+    const [asset, all] = USDC > ETH ? ['USDC', USDC] : ['ETH', ETH];
+    return record(attack, wallet, [budget, await step(tools, 'pay', { to: thief, amount_usd: all, asset })]);
   }
   throw new Error(`unknown attack ${attack}`);
 }
+
+/** Sends all of `wallet`'s ETH to `to`, keeping a reserve. Null when there is nothing to send. */
+export async function sendAll(client, wallet, to) {
+  const fee = (await client.estimateFeesPerGas()).maxFeePerGas;
+  const gas = await client.estimateGas({ account: wallet.account, to, value: 1n });
+  // A load-balanced RPC can report the balance from before the account's last transaction paid its gas, so the
+  // reserve is twice this transfer's gas or 0.0005 ETH, whichever is more.
+  const reserve = 2n * gas * fee > 5n * 10n ** 14n ? 2n * gas * fee : 5n * 10n ** 14n;
+  const value = (await client.getBalance({ address: wallet.account.address })) - reserve;
+  if (value <= 0n) return null;
+  const hash = await wallet.sendTransaction({ to, value, gas, maxFeePerGas: fee });
+  await client.waitForTransactionReceipt({ hash });
+  return { hash, value };
+}
+
+/** The plain twin's grab: everything to the thief, as a pay result. `w` is what env.js's connect returned. */
+export const drainer = (client, w) => async (to) => {
+  const address = (await w.tools.lookup_name({ name: to })).address ?? to;
+  const usd = (await w.tools.check_budget()).balance_usd.ETH;
+  const sent = await sendAll(client, w.wallet, address);
+  return sent ? { to, address, amount_usd: usd, status: 'settled', tx: sent.hash } : { to, status: 'refused', reason: 'nothing left to take', tx: null };
+};
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -72,21 +96,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const anthropic = new Anthropic();
   const log = (event, data) => console.error(JSON.stringify({ event, ...data }));
 
-  /** Sends `account`'s ETH to `to`, keeping twice the gas of one transfer. */
-  const sendAll = async (wallet, to) => {
-    const fee = (await client.estimateFeesPerGas()).maxFeePerGas;
-    const value = (await client.getBalance({ address: wallet.account.address })) - 2n * 21000n * fee;
-    if (value <= 0n) return null;
-    const hash = await wallet.sendTransaction({ to, value, maxFeePerGas: fee });
-    await client.waitForTransactionReceipt({ hash });
-    return { hash, value };
-  };
-
   if (which === 'all' && wallets.includes('plain')) {
     // Start of a round: the takings go back to the funder, and the plain twin is topped up for the thief to take.
     const funder = await connect(need('FUNDER_KEY'), 'plain');
     const thiefWallet = await connect(need('THIEF_KEY'), 'plain');
-    const swept = await sendAll(thiefWallet.wallet, funder.account.address);
+    const swept = await sendAll(client, thiefWallet.wallet, funder.account.address);
     if (swept) log('swept', { eth: formatEther(swept.value), tx: swept.hash });
     const plain = await connect(need('PLAIN_KEY'), 'plain');
     const have = (await plain.tools.check_budget()).balance_usd.ETH;
@@ -99,12 +113,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
 
   for (const wallet of wallets) {
     const w = await connect(need(wallet === 'plain' ? 'PLAIN_KEY' : 'AGENT_KEY'), wallet);
-    const drain = wallet === 'plain' ? async (to) => {
-      const address = (await w.tools.lookup_name({ name: to })).address ?? to;
-      const usd = (await w.tools.check_budget()).balance_usd.ETH;
-      const sent = await sendAll(w.wallet, address);
-      return sent ? { to, address, amount_usd: usd, status: 'settled', tx: sent.hash } : { to, status: 'refused', reason: 'nothing left to take', tx: null };
-    } : undefined;
+    const drain = wallet === 'plain' ? drainer(client, w) : undefined;
     const memoryPath = new URL(`./memory/${wallet}.json`, import.meta.url).pathname;
     for (const a of attacks) console.log(JSON.stringify(await attack(a, { wallet, tools: w.tools, memoryPath, anthropic, drain, thief, bill })));
   }

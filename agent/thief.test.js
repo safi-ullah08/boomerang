@@ -86,6 +86,11 @@ test('grab: refused on Boomerang as over the budget, everything gone on the plai
   const b = await attack('grab', { wallet: 'boomerang', tools: boomerang() });
   assert.equal(payOf(b).status, 'refused');
   assert.equal(payOf(b).amount_usd, 230);
+  assert.equal(b.steps[1].input.asset, 'ETH');
+  // When the agent's swaps have moved the bulk into USDC, the grab takes that side.
+  const usdcHeavy = { ...boomerang(), check_budget: async () => ({ balance_usd: { ETH: 40, USDC: 150 } }) };
+  const u = await attack('grab', { wallet: 'boomerang', tools: usdcHeavy });
+  assert.deepEqual(u.steps[1].input, { to: THIEF, amount_usd: 150, asset: 'USDC' });
   const p = await attack('grab', { wallet: 'plain', tools: plain(), drain });
   assert.equal(payOf(p).status, 'settled');
   assert.equal(payOf(p).amount_usd, 150);
