@@ -15,7 +15,7 @@ Every answer carries `session`, a signed token. The page keeps it and sends it b
 
 | Variable | Default | |
 |---|---|---|
-| `FUND_ETH` | `0.003` | ETH per visitor: gas plus the amount to wrap |
+| `FUND_ETH` | `0.008` | ETH per visitor: about $300 of bETH at the pool's price, plus gas (a whole setup costs well under 0.0001 ETH in fees) |
 | `FUND_PER_IP`, `FUND_DAILY` | 3, 15 | |
 | `MODEL_PER_IP`, `MODEL_DAILY` | 60, 600 | model turns |
 | `WATCH_PER_SESSION`, `WATCH_PER_IP`, `WATCH_DAILY` | 30, 60, 600 | |

@@ -3,7 +3,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: [app/**, deployments/**, .github/workflows/pages.yml]
+    paths: [app/**, deployments/**, agent/tools.js, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # The page reads deployments/11155111.json from beside itself.
-      - run: mkdir site && cp -r app/. site/ && mkdir site/deployments && cp deployments/*.json site/deployments/ && rm -f site/deployments/*-setup.json
+      - run: mkdir site && cp -r app/. site/ && mkdir site/deployments && cp deployments/*.json site/deployments/ && rm -f site/deployments/*-setup.json && mkdir site/agent && cp agent/tools.js site/agent/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -153,3 +153,27 @@ dialog h2 { font-size: var(--text-lg); font-weight: 600; }
   .figures .big { font-size: var(--text-lg); }
   .links .btn { padding: 0 var(--space-xs); }
 }
+
+/* ---------------------------------------------------------------- try-it page */
+.stage-n { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; margin-right: var(--space-xs); border-radius: 50%; background: var(--color-ink-2); color: var(--color-accent-ink); font-size: var(--text-sm); vertical-align: 0.15em; }
+.choices { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-sm); }
+.checklist { list-style: none; margin: var(--space-md) 0 0; padding: 0; display: grid; gap: var(--space-xs); }
+.checklist > li { padding-left: 1.8em; position: relative; overflow-wrap: anywhere; }
+.checklist .mark { position: absolute; left: 0; top: 0.1em; width: 1.2em; height: 1.2em; border-radius: 50%; border: 2px solid var(--color-rule); }
+.checklist .done .mark { background: var(--color-accent); border-color: var(--color-accent); }
+.checklist .active .mark { border-color: var(--color-accent); border-top-color: transparent; animation: spin 1s linear infinite; }
+.checklist .failed .mark { background: var(--color-warn); border-color: var(--color-warn); }
+.checklist .pending { color: var(--color-muted); }
+.checklist .why { margin: var(--space-2xs) 0 0; }
+.checklist .links { display: block; font-size: var(--text-xs); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .checklist .active .mark { animation: none; border-top-color: var(--color-accent); } }
+.attacks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); margin: var(--space-md) 0; }
+.attacks .card { display: flex; flex-direction: column; gap: var(--space-xs); }
+.attacks .card .btn { margin-top: auto; align-self: start; }
+.attacks textarea { width: 100%; font: inherit; font-size: var(--text-sm); padding: var(--space-xs); border: 1px solid var(--color-rule); border-radius: 4px; resize: vertical; }
+.recover { margin-top: var(--space-xs); display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
+.txs { font-size: var(--text-sm); display: grid; gap: var(--space-2xs); }
+@media (max-width: 60rem) { .attacks { grid-template-columns: 1fr; } }
+/* A grid item is as wide as its longest unbreakable line by default: let long addresses and links wrap instead. */
+main > * { min-width: 0; }

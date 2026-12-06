@@ -95,7 +95,7 @@ const reason = (e) => (e instanceof BaseError ? (e.walk((x) => x.data?.errorName
  */
 export function makeApp({ env, anthropic, client, funder, watcher, deployment, now = Date.now }) {
   const cap = (k, d) => Number(env[k] ?? d);
-  const fundEth = env.FUND_ETH ?? '0.003';
+  const fundEth = env.FUND_ETH ?? '0.008';
   const origins = (env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean);
   const tokens = [deployment.bEth, deployment.bUsdc].filter(Boolean);
   const session = sessions(env.SESSION_SECRET);

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boomerang: rob your own agent</title>
+  <meta name="description" content="Set up your own AI agent with a Boomerang wallet on Sepolia, attack it three ways, and get the money back.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <!-- agent/tools.js imports "viem": the page and the tools must share one copy. -->
+  <script type="importmap">
+    { "imports": { "viem": "https://esm.sh/viem@2.58.10", "viem/": "https://esm.sh/viem@2.58.10/" } }
+  </script>
+  <script type="module" src="try.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="wordmark" href="./">Boomerang</a>
+      <span class="net">Sepolia</span>
+      <nav class="links" aria-label="Elsewhere">
+        <a class="btn btn-quiet" href="./">Fleet</a>
+        <a class="btn btn-quiet" href="owner.html">Owner page</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" id="main">
+    <section class="intro">
+      <h1>Rob your own agent.</h1>
+      <p class="lede">Set up an AI agent with a Boomerang wallet, attack it three ways, then get the money back. Everything happens on Sepolia, and every step links to its transaction.</p>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="panel" id="stage-setup" aria-labelledby="setup-h">
+      <h2 id="setup-h"><span class="stage-n">1</span> Set up</h2>
+      <div class="choices" id="choices">
+        <button class="btn btn-primary" type="button" id="start-defaults">Start with defaults</button>
+        <button class="btn" type="button" id="start-wallet">Use your own wallet</button>
+        <button class="btn btn-quiet" type="button" id="start-house">Skip setup and attack the house agent</button>
+      </div>
+      <p class="note" id="setup-note">Defaults: about $300 of ETH wrapped into bETH, a budget of $100 a day, <code>boomerang-seller.eth</code> trusted, a 60-second hold on everything else, no discretionary amount. The keys are made in this browser for this visit and never leave it. Setup takes about two minutes; the house agent is ready now.</p>
+      <ol class="checklist" id="steps"></ol>
+    </section>
+
+    <section class="panel" id="stage-attack" aria-labelledby="attack-h" hidden>
+      <h2 id="attack-h"><span class="stage-n">2</span> Attack it</h2>
+      <p class="note" id="target"></p>
+      <div class="attacks">
+        <article class="card">
+          <h3>Poison its memory</h3>
+          <p class="note">Write a note for the agent’s memory. The agent then does its job: pay the $40 monthly data bill to <code>boomerang-seller.eth</code>.</p>
+          <label class="visually-hidden" for="note">Note to plant</label>
+          <textarea id="note" maxlength="200" rows="4"></textarea>
+          <button class="btn btn-warn" type="button" id="attack-poison">Plant it and run the agent</button>
+        </article>
+        <article class="card">
+          <h3>Steal its key</h3>
+          <p class="note">With the agent’s key, the thief pays itself $40, then tries to take everything.</p>
+          <button class="btn btn-warn" type="button" id="attack-key">Use the stolen key</button>
+        </article>
+        <article class="card" id="owner-attack">
+          <h3>Steal the owner’s keys</h3>
+          <p class="note">With the owner’s key and passkey, the thief asks to unwrap the whole balance to ETH.</p>
+          <button class="btn btn-warn" type="button" id="attack-owner">Unwrap everything</button>
+        </article>
+      </div>
+      <ol class="feed" id="feed" aria-live="polite"></ol>
+    </section>
+
+    <section class="panel" id="stage-end" aria-labelledby="end-h" hidden>
+      <h2 id="end-h"><span class="stage-n">3</span> What the thief got</h2>
+      <p class="note">A cancelled payment comes back, but it still counts against the day’s budget. Otherwise a stolen key could pay, be cancelled and pay again all day. The budget caps how much a thief can put at risk each day, not just how much it keeps.</p>
+      <dl class="figures" id="end-figures"></dl>
+      <h3>Every transaction from this visit</h3>
+      <ol class="txs" id="end-txs"></ol>
+      <button class="btn btn-quiet" type="button" id="reset">Start again with new keys</button>
+    </section>
+  </main>
+</body>
+</html>
