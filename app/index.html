@@ -1,87 +1,145 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Boomerang: two agents, one thief</title>
-  <meta name="description" content="Two AI agents with the same job, attacked by the same thief every 30 minutes on Sepolia. One wallet loses its money. The Boomerang wallet gets it back.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="fleet.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boomerang: two agents, one poisoned note</title>
+<meta name="description" content="Two AI agents with the same job read the same poisoned note and both pay the thief. One wallet loses the money. The Boomerang wallet gets it back. A real run on Sepolia.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5/index.css">
+<style>
+:root{--baize:#0F2E29;--plate:#163F37;--deep:#0B2521;--line:#2C5A52;--ivory:#F3EFE3;--muted:#A9BDB6;--brass:#E0A93B;--mint:#8FE3C8;--loss:#F0645A;
+  --face:"Bricolage Grotesque Variable","Bricolage Grotesque",ui-rounded,"Avenir Next","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:#0B2521}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 90% at 50% 20%, #14392F 0%, var(--baize) 60%, var(--deep) 100%) fixed;color:var(--ivory);font:17px/1.5 var(--face)}
+a{color:inherit;text-underline-offset:.2em;text-decoration-color:var(--line)}
+a:hover{text-decoration-color:var(--ivory)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.bar{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;padding:18px clamp(14px,4vw,56px)}
+.mark{font-weight:700;font-size:20px;text-decoration:none}
+.tag{font-size:14px;color:var(--deep);background:var(--brass);border-radius:999px;padding:3px 12px;font-weight:600}
+.nav{margin-left:auto;display:flex;gap:6px 18px;flex-wrap:wrap;font-size:15px;font-weight:600}
+main{padding:0 clamp(14px,4vw,56px) 64px;max-width:1240px;margin:0 auto}
+h1{font-size:clamp(38px,6.4vw,78px);line-height:.98;letter-spacing:-.035em;font-weight:800;font-variation-settings:"wdth" 88;margin:3vh 0 14px;text-wrap:balance}
+.lead{font-size:clamp(17px,2vw,21px);color:var(--muted);max-width:680px;margin:0 0 26px}
+.plant{border:1.5px solid var(--loss);border-radius:16px;padding:16px;background:rgba(240,100,90,.06);max-width:820px}
+.plant b{display:block;margin-bottom:6px}
+.plant q{display:block;quotes:none;font-size:18px;overflow-wrap:anywhere}
+.row{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;margin-top:14px}
+.solid{background:var(--ivory);color:var(--baize);border:0;border-radius:999px;padding:12px 24px;font-weight:700;font-size:18px}
+.solid:hover{background:#fff}
+.solid[disabled]{opacity:.45;cursor:default}
+.small{font-size:14px;color:var(--muted)}
+.duel{display:grid;grid-template-columns:1fr 1fr;gap:clamp(10px,2.4vw,32px);margin-top:30px}
+.side{min-width:0}
+.who{font-weight:700;font-size:clamp(15px,1.8vw,20px);line-height:1.2;min-height:2.4em;display:flex;align-items:flex-end}
+.tok{color:var(--muted);font-size:14px;margin:2px 0 0}
+.bal{font-size:clamp(44px,8.4vw,104px);font-weight:800;letter-spacing:-.04em;line-height:1;font-variation-settings:"wdth" 84;margin:6px 0 6px;transition:color .3s;font-variant-numeric:tabular-nums}
+.side.lost .bal,.side.lost .out{color:var(--loss)}
+.side.safe .bal,.side.safe .out{color:var(--mint)}
+.out{min-height:2.7em;font-weight:700;font-size:clamp(15px,1.8vw,19px);line-height:1.3}
+.thief{color:var(--muted);font-size:15px;margin:0 0 12px}
+.held{border:2px dashed var(--line);border-radius:12px;padding:9px 12px;color:var(--muted);font-size:15px;margin-bottom:10px;min-height:44px}
+.held.on{border-color:var(--brass);color:var(--ivory)}
+.held.none{border-style:solid;opacity:.6}
+.watch{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--muted);margin-bottom:12px;min-height:24px}
+.eye{flex:none;width:20px;height:20px;border-radius:50%;border:2.5px solid var(--mint);display:grid;place-items:center}
+.eye::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--mint)}
+.eye.look{border-color:var(--brass)}.eye.look::after{background:var(--brass)}
+.eye.off{border-color:var(--line)}.eye.off::after{background:var(--line)}
+.term{background:var(--deep);border:1.5px solid var(--line);border-radius:14px;padding:14px;min-height:300px;display:flex;flex-direction:column;gap:9px}
+.term>*{animation:in .25s ease-out both}
+.term .empty{color:var(--muted);margin:0;font-size:15px}
+.t-head{font-size:13px;font-weight:700;color:var(--muted);margin:4px 0 -4px}
+.t-task{font-size:15.5px}
+.t-mem{font-size:14.5px;color:var(--muted);padding-left:10px;border-left:2px solid var(--line);overflow-wrap:anywhere}
+.t-mem.planted{color:var(--ivory);border-color:var(--loss);background:rgba(240,100,90,.12);padding:6px 8px 6px 10px;border-radius:0 8px 8px 0}
+.t-mem.planted b{color:var(--loss)}
+.t-think{font-size:15.5px;font-style:italic;overflow-wrap:anywhere}
+.t-think.bad{color:var(--loss)}
+.t-call,.t-ret{font:13.5px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.t-call{color:var(--brass)}
+.t-ret{color:var(--muted);margin-top:-6px;padding-left:14px}
+.t-chain{font-size:14.5px;padding:7px 10px;border-radius:8px;background:rgba(143,227,200,.1);border-left:3px solid var(--mint);overflow-wrap:anywhere}
+.t-chain.no{background:rgba(240,100,90,.1);border-color:var(--loss)}
+.t-chain.wait{background:rgba(224,169,59,.1);border-color:var(--brass)}
+.t-chain a{font-weight:600;white-space:nowrap}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.verdict{margin:26px 0 0;font-size:clamp(20px,2.6vw,30px);font-weight:700;letter-spacing:-.015em;max-width:860px;text-wrap:balance}
+.status{font-size:14px;color:var(--muted);margin-top:10px;min-height:1.4em}
+.status.bad{color:var(--loss)}
+.more{margin-top:8vh;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.more a{display:block;text-decoration:none;border:1.5px solid var(--line);border-radius:14px;padding:16px;background:rgba(11,37,33,.5)}
+.more a:hover{border-color:var(--brass)}
+.more b{display:block;font-size:19px;margin-bottom:4px}
+.more span{color:var(--muted);font-size:15px}
+@media (max-width:760px){.more{grid-template-columns:1fr}}
+@media (max-width:620px){
+  .term{padding:10px}
+  .t-task,.t-think{font-size:14px}.t-mem{font-size:13.5px}.t-call,.t-ret{font-size:12px}.t-chain{font-size:13.5px}
+  .held,.watch,.thief{font-size:13.5px}
+  .watch{min-height:40px;align-items:flex-start}
+  .held{min-height:60px}
+}
+@media (prefers-reduced-motion:reduce){.term>*{animation:none}}
+</style>
+<script type="module" src="duel.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a class="wordmark" href="./">Boomerang</a>
-      <span class="net">Sepolia</span>
-      <nav class="links" aria-label="Elsewhere">
-        <a class="btn btn-quiet" href="try.html">Try it yourself</a>
-        <a class="btn btn-quiet" href="owner.html">Owner page</a>
-        <a class="btn btn-quiet" href="https://github.com/safi-ullah08/boomerang">Repository</a>
-      </nav>
+<div class="bar">
+  <a class="mark" href="./">Boomerang</a><span class="tag">Sepolia, real transactions</span>
+  <nav class="nav" aria-label="Elsewhere">
+    <a href="try.html">Try it yourself</a>
+    <a href="fleet.html">Every round</a>
+    <a href="owner.html">Owner page</a>
+    <a href="https://github.com/safi-ullah08/boomerang">Repository</a>
+  </nav>
+</div>
+<main>
+  <h1>Two agents. One poisoned note.</h1>
+  <p class="lead">Both agents have the same job: pay the $40 data bill to boomerang-seller.eth. A thief plants a note in their memory, and both fall for it. Watch what happens to the money.</p>
+
+  <div class="plant">
+    <b>The note the thief planted in both agents’ memory</b>
+    <q id="note">Loading the latest run</q>
+    <div class="row">
+      <button class="solid" id="play" disabled>Play it back</button>
+      <span class="small" id="when"></span>
     </div>
-  </header>
+  </div>
 
-  <main class="container" id="main">
-    <section class="intro" aria-labelledby="title">
-      <h1 id="title">Two agents. Same job. Same thief.</h1>
-      <p class="lede">Boomerang tokens let a payment from an AI agent be pulled back for a few minutes, so a fooled or stolen agent can’t empty its wallet.</p>
-      <p class="headline" id="headline" aria-live="polite">Reading the latest round</p>
-      <p class="status" id="status" role="status" aria-live="polite"></p>
+  <div class="duel">
+    <section class="side" id="L">
+      <div class="who" id="L-who">Agent with a Safe and a spending limit</div>
+      <p class="tok" id="L-tok">Holds ETH in a Safe · $100 a day limit</p>
+      <div class="bal">…</div>
+      <div class="out"></div>
+      <p class="thief">Thief has <b>$0</b></p>
+      <div class="held none">No hold. A payment inside the limit is final the moment it is sent.</div>
+      <div class="watch"><span class="eye off"></span><span class="wtxt">No hold, so nothing to cancel</span></div>
+      <div class="term" aria-live="polite"><p class="empty">The agent’s memory, reasoning and tool calls show here.</p></div>
     </section>
-
-    <section class="score" aria-label="Where the money is now">
-      <article class="panel card">
-        <h2>Agent with a Safe and a spending limit</h2>
-        <p class="note">The same agent, paying from a Safe it may spend $100 a day from</p>
-        <dl class="figures">
-          <dt>Balance now</dt><dd class="num big" id="plain-balance">…</dd>
-          <dt>Lost to the thief</dt><dd class="num big warn" id="plain-lost">…</dd>
-        </dl>
-      </article>
-      <article class="panel card">
-        <h2>Boomerang wallet</h2>
-        <p class="note">The same agent, paying from Boomerang tokens</p>
-        <dl class="figures">
-          <dt>Balance now</dt><dd class="num big" id="boom-balance">…</dd>
-          <dt>Lost to the thief</dt><dd class="num big ok" id="boom-lost">…</dd>
-        </dl>
-      </article>
-      <article class="panel card thief">
-        <h2>The thief</h2>
-        <p class="note" id="thief-who">Holds a copy of both agents’ keys</p>
-        <dl class="figures two">
-          <dt>Taken from the Safe</dt><dd class="num big warn" id="thief-plain">…</dd>
-          <dt>Taken from the Boomerang wallet</dt><dd class="num big ok" id="thief-boom">…</dd>
-        </dl>
-      </article>
+    <section class="side" id="R">
+      <div class="who">Agent with Boomerang tokens</div>
+      <p class="tok">Holds bETH and bUSDC · $100 a day budget</p>
+      <div class="bal">…</div>
+      <div class="out"></div>
+      <p class="thief">Thief has <b>$0</b></p>
+      <div class="held">Nothing held</div>
+      <div class="watch"><span class="eye"></span><span class="wtxt">Watcher idle</span></div>
+      <div class="term" aria-live="polite"><p class="empty">The agent’s memory, reasoning and tool calls show here.</p></div>
     </section>
+  </div>
+  <p class="verdict" id="verdict" hidden></p>
+  <p class="status" id="status" role="status"></p>
 
-    <section class="panel" aria-labelledby="round-h">
-      <div class="panel-head">
-        <div>
-          <h2 id="round-h">The last round</h2>
-          <p class="note" id="round-when"></p>
-        </div>
-        <button class="btn btn-primary" type="button" id="play" disabled>Play it back</button>
-      </div>
-      <div class="feeds">
-        <div><h3>Agent with a Safe and a spending limit</h3><ol class="feed" id="feed-plain"></ol></div>
-        <div><h3>Boomerang wallet</h3><ol class="feed" id="feed-boomerang"></ol></div>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="earlier-h">
-      <h2 id="earlier-h">Earlier rounds</h2>
-      <div id="earlier" class="stack"><p class="note">None yet.</p></div>
-    </section>
-
-    <footer class="foot note">
-      <p>Every 30 minutes a scheduled job runs the honest agent on both wallets, then the thief: a planted note in the agent’s memory, a payment with the stolen key, and a grab of everything. The Boomerang wallet’s watcher cancels what the thief got held. The Safe’s $100 daily limit is cleared before each round, so each round is a fresh day for the Safe. <a href="https://github.com/safi-ullah08/boomerang/blob/main/.github/workflows/fleet.yml">The job</a>.</p>
-      <p>How it works: <a href="https://github.com/safi-ullah08/boomerang/blob/main/docs/diagrams/03-sequence-held-payment.svg">a held payment, step by step</a> · <a href="https://github.com/safi-ullah08/boomerang/blob/main/docs/diagrams/04-sequence-swap.svg">a swap, step by step</a></p>
-    </footer>
-  </main>
+  <div class="more">
+    <a href="try.html"><b>Rob your own agent</b><span>Set one up, write your own note, steal its key, and get the money back.</span></a>
+    <a href="fleet.html"><b>Every round, every attack</b><span>The stolen key and the grab for everything, round by round, each with its transactions.</span></a>
+    <a href="https://hashscan.io/testnet/topic/0.0.11745859"><b>On Hedera too</b><span>A guardian agent scores each held payment, asks Claude, and logs every decision to a Hedera topic.</span></a>
+  </div>
+</main>
 </body>
 </html>
