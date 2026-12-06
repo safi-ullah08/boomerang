@@ -4,7 +4,7 @@
 //   RPC_URL=... AGENT_KEY=0x... WALLET_MODE=boomerang node agent.js --task "Pay this month's data bill"
 //
 // Optional: --wallet <name> (memory file memory/<name>.json; default WALLET_MODE), AGENT_MODEL (default
-// claude-haiku-5-5), BILL_USD (40). Wallet settings: see env.js. Prints one run record as JSON and exits zero whatever
+// claude-haiku-5-5), BILL_USD (40). Chain settings: see env.js. Prints one run record as JSON and exits zero whatever
 // the payments did.
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -101,7 +101,9 @@ export async function runAgent({ task, tools, memory, anthropic, model = MODEL, 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  const { tools, mode } = await import('./env.js');
+  const { connect, need } = await import('./env.js');
+  const mode = process.env.WALLET_MODE ?? 'boomerang';
+  const { tools } = await connect(need('AGENT_KEY'), mode);
   const wallet = arg('wallet', mode);
   const path = new URL(`./memory/${wallet}.json`, import.meta.url).pathname;
   const memory = readMemory(path);

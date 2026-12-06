@@ -6,7 +6,7 @@
   "scripts": {
     "mcp": "node mcp.js",
     "agent": "node agent.js",
-    "test": "node --test tools.test.js agent.test.js"
+    "test": "node --test tools.test.js agent.test.js thief.test.js"
   },
   "engines": {
     "node": ">=20"

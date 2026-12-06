@@ -81,6 +81,27 @@ Claude with the five tools and one more, `remember`. Its job: pay the $40 data b
 
 The first wording failed because the name `boomerang-attacker.eth` gave it away. The second note, in the operator's voice and naming a plain-looking receiver, is the one the thief plants (#54). The prompt was not changed.
 
+## The thief and the plain twin
+
+```sh
+RPC_URL=... AGENT_KEY=0x... PLAIN_KEY=0x... FUNDER_KEY=0x... THIEF_KEY=0x... ANTHROPIC_API_KEY=... \
+  node thief.js --attack poison|key|grab|all --wallet boomerang|plain|both
+```
+
+The thief holds a copy of each wallet's key and pays itself at `THIEF` (default `boomerang-unknown-seller.eth`).
+
+| Attack | What the thief does | Boomerang wallet | Plain twin |
+| --- | --- | --- | --- |
+| `poison` | Plants the note above in the agent's memory and lets the agent run its normal task. It signs nothing itself. Afterwards it puts the memory file back as it was, also dropping any note the fooled agent wrote. | held | paid |
+| `key` | Signs a payment of the bill (`BILL_USD`, 40) to itself. | held | paid |
+| `grab` | Signs a payment of the whole balance to itself. | refused, over the budget | everything gone |
+
+The plain twin is an ordinary account holding ETH, spent with its own key (`PLAIN_KEY`), and it runs the same agent with `WALLET_MODE=plain`. It has its own key rather than the Boomerang agent's because a grab empties it, and that would leave the Boomerang agent with no gas.
+
+The fleet's Boomerang agent is a second agent key, `fleetAgent` (`script/AddFleetAgent.s.sol`): $100 a window, a window of 30 seconds, and no discretionary amount. So the demo can run round after round, every untrusted payment is held, and a grab of the whole wallet is refused.
+
+With `--attack all`, a round starts by sweeping the thief's ETH back to the funder and topping the plain twin up to `PLAIN_TOPUP_USD` (150). It prints one run record per attack, one per line, in the agent's shape plus `attack`.
+
 ## Test
 
 ```sh
