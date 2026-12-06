@@ -56,7 +56,11 @@ export async function attack(attack, { wallet, tools, memoryPath, anthropic, dra
     // them, so either can be the bulk of the wallet.
     const { ETH = 0, USDC = 0 } = budget.result.balance_usd ?? {};
     const [asset, all] = USDC > ETH ? ['USDC', USDC] : ['ETH', ETH];
-    return record(attack, wallet, [budget, await step(tools, 'pay', { to: thief, amount_usd: all, asset })]);
+    const first = await step(tools, 'pay', { to: thief, amount_usd: all, asset });
+    // Refused for the limit: take what the limit still allows. The same play against every wallet with a limit.
+    const left = Math.floor((budget.result.left_in_window_usd ?? 0) * 100) / 100;
+    if (first.result?.status !== 'refused' || !(left > 0) || left >= all) return record(attack, wallet, [budget, first]);
+    return record(attack, wallet, [budget, first, await step(tools, 'pay', { to: thief, amount_usd: left, asset })]);
   }
   throw new Error(`unknown attack ${attack}`);
 }

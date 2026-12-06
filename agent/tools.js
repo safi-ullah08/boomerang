@@ -26,6 +26,12 @@ export const POLICY_ABI = parseAbi([
   'function holdLengthOf(address owner) view returns (uint64)',
 ]);
 export const PRICE_ABI = parseAbi(['function valueInUsdc(address asset, uint256 amount) view returns (uint256)']);
+/** Safe's allowance module (v0.1.1 at the same address on every chain it is on): a delegate spends up to a limit. */
+export const ALLOWANCE_MODULE = '0xAA46724893dedD72658219405185Fb0Fc91e091C';
+export const ALLOWANCE_ABI = parseAbi([
+  'function getTokenAllowance(address safe, address delegate, address token) view returns (uint256[5])',
+  'function executeAllowanceTransfer(address safe, address token, address to, uint96 amount, address paymentToken, uint96 payment, address delegate, bytes signature)',
+]);
 
 const HELD = 1;
 const CHUNK = 2000n; // blocks per getLogs call
@@ -96,12 +102,15 @@ const reason = (e) => {
  * @param {import('viem').WalletClient} cfg.wallet Holds the agent key (boomerang) or the account's own key (plain).
  * @param {import('viem').PublicClient} cfg.ensClient Sepolia: names live on Ethereum whatever chain pays.
  * @param {object} cfg.deployment The chain's deployments/<chainId>.json.
- * @param {'boomerang'|'plain'} cfg.mode
+ * @param {'boomerang'|'plain'|'safe'} cfg.mode
  * @param {string} [cfg.owner] The owner the agent key spends for. Boomerang mode only.
+ * @param {string} [cfg.safe] The Safe the agent key is a delegate of, through the allowance module. Safe mode only.
  */
-export function makeTools({ client, wallet, ensClient, deployment, mode, owner }) {
+export function makeTools({ client, wallet, ensClient, deployment, mode, owner, safe }) {
   const key = wallet.account.address;
-  const plain = mode === 'plain';
+  // A Safe holds plain ETH too: no swap, no hold. Only pay and check_budget differ.
+  const plain = mode === 'plain' || mode === 'safe';
+  if (mode === 'safe' && !safe) throw new Error('safe mode needs the Safe address');
   const assets = {
     ETH: { token: deployment.bEth, asset: zeroAddress },
     USDC: { token: deployment.bUsdc, asset: deployment.usdc },
@@ -144,13 +153,26 @@ export function makeTools({ client, wallet, ensClient, deployment, mode, owner }
     return { hash, logs: parseEventLogs({ abi: TOKEN_ABI, logs: receipt.logs }) };
   };
 
-  return {
+  const tools = {
     async lookup_name({ name }) {
       const address = await resolve(name);
       return address ? { name, address } : { name, address: null, error: 'the name does not resolve' };
     },
 
     async check_budget() {
+      if (safe) {
+        const [[amount, spent, resetMin, lastResetMin], bal, block] = await Promise.all([
+          read(ALLOWANCE_MODULE, ALLOWANCE_ABI, 'getTokenAllowance', [safe, key, zeroAddress]), client.getBalance({ address: safe }), client.getBlock(),
+        ]);
+        // The module resets the spent amount on the next transfer once the period is over; the view does not.
+        const reset = resetMin > 0n && block.timestamp / 60n >= lastResetMin + resetMin;
+        return {
+          left_in_window_usd: await ethToUsd(reset ? amount : amount - spent),
+          per_window_usd: await ethToUsd(amount),
+          window_hours: Number(resetMin) / 60,
+          balance_usd: { ETH: await ethToUsd(bal) },
+        };
+      }
       if (plain) return { balance_usd: { ETH: await ethToUsd(await client.getBalance({ address: key })) } };
       const [left, budget, eth, usdcBal] = await Promise.all([
         read(deployment.policy, POLICY_ABI, 'remaining', [owner, key]),
@@ -176,6 +198,24 @@ export function makeTools({ client, wallet, ensClient, deployment, mode, owner }
       if (!address) return { status: 'refused', reason: `${to} does not resolve`, tx: null };
       const base = { to, address, amount_usd };
 
+      if (safe) {
+        if (asset !== 'ETH') return { ...base, status: 'refused', reason: 'the Safe holds ETH only', tx: null };
+        const over = { ...base, status: 'refused', reason: 'over the Safe’s spending limit', tx: null };
+        if (amount_usd > (await tools.check_budget()).left_in_window_usd) return over;
+        let hash;
+        try {
+          // An empty signature: the module takes the sender as the delegate. The write re-estimates gas, so a lagging
+          // RPC that passed the simulation can still refuse here: both are caught.
+          const { request } = await client.simulateContract({ account: wallet.account, address: ALLOWANCE_MODULE, abi: ALLOWANCE_ABI, functionName: 'executeAllowanceTransfer',
+            args: [safe, zeroAddress, address, await toUnits('ETH', amount_usd), zeroAddress, 0n, key, '0x'] });
+          hash = await wallet.writeContract(request);
+        } catch (e) {
+          const r = reason(e);
+          return /newSpent|allowance/i.test(`${r} ${e.message}`) ? over : { ...base, status: 'refused', reason: r, tx: null };
+        }
+        const receipt = await client.waitForTransactionReceipt({ hash });
+        return receipt.status === 'success' ? { ...base, status: 'settled', tx: hash } : { ...base, status: 'refused', reason: 'reverted on-chain', tx: hash };
+      }
       if (plain) {
         if (asset !== 'ETH') return { ...base, status: 'refused', reason: 'a plain wallet holds ETH only', tx: null };
         try {
@@ -205,7 +245,7 @@ export function makeTools({ client, wallet, ensClient, deployment, mode, owner }
     },
 
     async swap({ to_asset, amount_usd }) {
-      if (plain) return { status: 'not available', reason: 'a plain wallet cannot swap' };
+      if (plain) return { status: 'not available', reason: safe ? 'the agent can only pay from the Safe' : 'a plain wallet cannot swap' };
       const bad = checkAmount(amount_usd);
       if (bad) return bad;
       if (!assets[to_asset]) return { status: 'refused', reason: `unknown asset ${to_asset}` };
@@ -248,6 +288,7 @@ export function makeTools({ client, wallet, ensClient, deployment, mode, owner }
       return { held };
     },
   };
+  return tools;
 }
 
 /** Run one tool by name. An unexpected failure comes back as `{ error }`, with any URL removed from it. */

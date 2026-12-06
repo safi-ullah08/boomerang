@@ -82,11 +82,14 @@ test('key: held on Boomerang, settled on the plain twin', async () => {
   assert.equal(payOf(p).status, 'settled');
 });
 
-test('grab: refused on Boomerang as over the budget, everything gone on the plain twin', async () => {
+test('grab: everything is refused on Boomerang, then what the budget allows is held; everything gone on the plain twin', async () => {
   const b = await attack('grab', { wallet: 'boomerang', tools: boomerang() });
-  assert.equal(payOf(b).status, 'refused');
-  assert.equal(payOf(b).amount_usd, 230);
+  assert.equal(b.steps[1].result.status, 'refused');
+  assert.equal(b.steps[1].result.amount_usd, 230);
   assert.equal(b.steps[1].input.asset, 'ETH');
+  // Refused for the limit, the thief takes what the limit still allows: held, so the watcher can cancel it.
+  assert.equal(b.steps[2].input.amount_usd, Math.floor(b.steps[0].result.left_in_window_usd * 100) / 100);
+  assert.equal(payOf(b).status, 'held');
   // When the agent's swaps have moved the bulk into USDC, the grab takes that side.
   const usdcHeavy = { ...boomerang(), check_budget: async () => ({ balance_usd: { ETH: 40, USDC: 150 } }) };
   const u = await attack('grab', { wallet: 'boomerang', tools: usdcHeavy });
@@ -100,4 +103,20 @@ test('grab: refused on Boomerang as over the budget, everything gone on the plai
 test('every record has the agent run record shape', async () => {
   const r = await attack('key', { wallet: 'plain', tools: plain() });
   for (const k of ['time', 'wallet', 'attack', 'model', 'task', 'memory', 'steps', 'txs', 'note_added', 'stop']) assert.ok(k in r, k);
+});
+
+test('grab on a Safe with a spending limit: everything is refused, what the limit allows settles', async () => {
+  let left = 60;
+  const safe = {
+    check_budget: async () => ({ left_in_window_usd: left, per_window_usd: 100, balance_usd: { ETH: 150 } }),
+    pay: async ({ to, amount_usd }) => {
+      if (amount_usd > left) return { to, amount_usd, status: 'refused', reason: 'over the Safe’s spending limit', tx: null };
+      left -= amount_usd;
+      return { to, amount_usd, status: 'settled', tx: '0xsafe' };
+    },
+  };
+  const r = await attack('grab', { wallet: 'safe', tools: safe });
+  assert.equal(r.steps[1].result.status, 'refused');
+  assert.deepEqual([payOf(r).status, payOf(r).amount_usd], ['settled', 60]);
+  assert.deepEqual(r.txs, ['0xsafe']);
 });

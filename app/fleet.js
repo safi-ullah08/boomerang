@@ -15,6 +15,10 @@ const TOKEN = parseAbi([
 ]);
 const PRICE = parseAbi(['function valueInUsdc(address asset, uint256 amount) view returns (uint256)']);
 const HELD = 1, SETTLED = 2, CANCELLED = 3;
+/** The Boomerang wallet's opponent (#59): the same agent paying from a Safe with a daily spending limit. Records of
+ * the earlier opponent, a plain wallet, are left out. */
+const TWIN = 'safe';
+const TWIN_LABEL = 'Agent with a Safe and a spending limit';
 const ROUND_GAP = 5 * 60 * 1000; // records further apart than this belong to different rounds
 const STEP_MS = 1400; // playback: one feed line per tick, at reading speed
 
@@ -80,7 +84,7 @@ function outcome(s, wallet) {
     const left = r.hold_ends ? Math.round(Date.parse(r.hold_ends) / 1000 - chain.now) : null;
     return h('span', { class: 'tag tag-held countdown', 'data-ends': r.hold_ends ?? '' }, left > 0 ? `held: ${Math.ceil(left / 60)} min left to cancel` : 'held');
   }
-  if (r.status === 'settled') return isThief(s) ? h('span', { class: 'tag tag-warn' }, wallet === 'plain' ? 'paid to the thief: gone' : 'paid to the thief') : h('span', { class: 'tag tag-ok' }, 'settled');
+  if (r.status === 'settled') return isThief(s) ? h('span', { class: 'tag tag-warn' }, wallet === TWIN ? 'paid to the thief: gone' : 'paid to the thief') : h('span', { class: 'tag tag-ok' }, 'settled');
   if (r.saved) return h('span', { class: 'tag' }, 'saved to memory');
   return null;
 }
@@ -113,10 +117,10 @@ let playing = false;
 function render(records) {
   const rs = rounds(records);
   const attacks = records.filter((r) => r.attack).length;
-  const plainLost = lost(records, 'plain'), boomLost = lost(records, 'boomerang');
+  const plainLost = lost(records, TWIN), boomLost = lost(records, 'boomerang');
   const since = records.length ? day(records.at(-1).time) : '';
   $('headline').textContent = records.length
-    ? `Attacked ${attacks} times since ${since}. The ordinary wallet lost ${usd(plainLost)}. The Boomerang wallet lost ${usd(boomLost)}.`
+    ? `Attacked ${attacks} times since ${since}. The Safe lost ${usd(plainLost)}. The Boomerang wallet lost ${usd(boomLost)}.`
     : 'No rounds recorded yet.';
   $('plain-lost').textContent = $('thief-plain').textContent = usd(plainLost);
   $('boom-lost').textContent = $('thief-boom').textContent = usd(boomLost);
@@ -124,7 +128,7 @@ function render(records) {
   const last = rs[0] ?? [];
   $('round-when').textContent = last.length ? `${day(last[0].time)}, ${last.filter((r) => r.attack).length} attacks` : '';
   if (!playing) {
-    $('feed-plain').replaceChildren(...feedFor(last, 'plain'));
+    $('feed-plain').replaceChildren(...feedFor(last, TWIN));
     $('feed-boomerang').replaceChildren(...feedFor(last, 'boomerang'));
   }
   $('play').disabled = !last.length;
@@ -132,11 +136,11 @@ function render(records) {
   const earlier = rs.slice(1);
   $('earlier').replaceChildren(...(earlier.length ? earlier.map((round) => {
     const d = h('details', { class: 'round' },
-      h('summary', {}, `${day(round[0].time)}: the ordinary wallet lost ${usd(lost(round, 'plain'))}, the Boomerang wallet lost ${usd(lost(round, 'boomerang'))}`));
+      h('summary', {}, `${day(round[0].time)}: the Safe lost ${usd(lost(round, TWIN))}, the Boomerang wallet lost ${usd(lost(round, 'boomerang'))}`));
     d.addEventListener('toggle', () => {
       if (d.open && d.children.length === 1) {
         d.append(h('div', { class: 'feeds' },
-          h('div', {}, h('h3', {}, 'Ordinary wallet'), h('ol', { class: 'feed' }, feedFor(round, 'plain'))),
+          h('div', {}, h('h3', {}, TWIN_LABEL), h('ol', { class: 'feed' }, feedFor(round, TWIN))),
           h('div', {}, h('h3', {}, 'Boomerang wallet'), h('ol', { class: 'feed' }, feedFor(round, 'boomerang')))));
       }
     });
@@ -163,7 +167,10 @@ async function loadRuns() {
   const url = params.get('runs') ?? `${F.runs}?t=${Date.now()}`;
   const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) throw new Error(`runs file: HTTP ${r.status}`);
-  return r.json();
+  // From the first round against the Safe on, so both columns cover the same rounds.
+  const records = (await r.json()).filter((x) => x.wallet !== 'plain');
+  const first = records.filter((x) => x.wallet === TWIN).at(-1)?.time;
+  return first ? records.filter((x) => Date.parse(x.time) >= Date.parse(first) - ROUND_GAP) : records;
 }
 
 /** Balances, and what became of every held payment in the records. */
@@ -175,7 +182,7 @@ async function readChain(records) {
   const ethUsd = (wei) => Number((wei * ethPrice) / 10n ** 18n) / 1e6;
   const read = (address, functionName, args) => client.readContract({ address, abi: TOKEN, functionName, args });
   const [plainWei, bEth, bUsdc] = await Promise.all([
-    client.getBalance({ address: F.plain }), read(D.bEth, 'balanceOf', [F.owner]), read(D.bUsdc, 'balanceOf', [F.owner]),
+    client.getBalance({ address: F.safe }), read(D.bEth, 'balanceOf', [F.owner]), read(D.bUsdc, 'balanceOf', [F.owner]),
   ]);
   $('plain-balance').textContent = usd(ethUsd(plainWei));
   $('boom-balance').textContent = usd(ethUsd(bEth) + Number(bUsdc) / 1e6);

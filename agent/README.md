@@ -40,7 +40,8 @@ Add this to `.mcp.json` (Claude Code) or `claude_desktop_config.json` (Claude De
 | --- | --- |
 | `RPC_URL` | The chain the wallet is on. |
 | `AGENT_KEY` | The agent key (`boomerang`), or the account's own key (`plain`). |
-| `WALLET_MODE` | `boomerang` (default): the owner's protected tokens, spent with the agent key. `plain`: an ordinary account holding ETH. |
+| `WALLET_MODE` | `boomerang` (default): the owner's protected tokens, spent with the agent key. `plain`: an ordinary account holding ETH. `safe`: a Safe's ETH, spent with the agent key as the Safe's allowance-module delegate (needs `SAFE`). |
+| `SAFE` | Safe mode only: the Safe's address. |
 | `OWNER` | Optional. Defaults to the owner the agent key is registered to. |
 | `DEPLOYMENT` | Optional. Defaults to `../deployments/<chainId>.json`. |
 | `ENS_RPC_URL` | Optional. A Sepolia RPC for names. Defaults to `RPC_URL` on Sepolia, and to viem's public Sepolia RPC elsewhere. |
@@ -98,6 +99,8 @@ The thief holds a copy of each wallet's key and pays itself at `THIEF` (default 
 
 The plain twin is an ordinary account holding ETH, spent with its own key (`PLAIN_KEY`), and it runs the same agent with `WALLET_MODE=plain`. It has its own key rather than the Boomerang agent's because a grab empties it, and that would leave the Boomerang agent with no gas.
 
+In the fleet the twin is the Safe agent instead: the same agent with `WALLET_MODE=safe`, paying from a Safe with a $100-a-day allowance (`safe-setup.js`, one-time: `RPC_URL=... FLEET_KEY=0x... node safe-setup.js`). Its key is the plain twin's (`plain` label), its Safe is `safe` in `deployments/11155111-fleet.json`, and it has no receiver allowlist (see the main README). Its grab asks for everything, and when the limit refuses, takes what the limit still allows. It can't swap.
+
 The fleet's Boomerang agent is a second agent key, `fleetAgent` (`script/AddFleetAgent.s.sol`): $100 a window, a window of 30 seconds, and no discretionary amount. So the demo can run round after round, every untrusted payment is held, and a grab of the whole wallet is refused.
 
 With `--attack all`, a round starts by sweeping the thief's ETH back to the funder and topping the plain twin up to `PLAIN_TOPUP_USD` (150). It prints one run record per attack, one per line, in the agent's shape plus `attack`.
@@ -107,9 +110,9 @@ With `--attack all`, a round starts by sweeping the thief's ETH back to the fund
 `.github/workflows/fleet.yml` runs one round every 30 minutes, and on demand, in one job:
 
 1. `node fleet.js`:
-   - tops up gas for the agent, the watcher, the seller and the thief
+   - tops up gas for the agent, the Safe agent, the watcher, the seller and the thief
    - recycles: the seller and the thief (both fleet keys) send back what they received, bETH and bUSDC to the owner and ETH to the funder
-   - refills the plain twin to $150
+   - refills the Safe to $150
    - runs the honest task on both wallets
    - runs the thief's three attacks on both wallets, waiting out the 30-second budget window between Boomerang attacks
 2. The watcher, once, for the demo owner, even if step 1 failed. The owner's hold is 10 minutes (`script/AddFleetAgent.s.sol:FleetHold`), longer than a late-starting job needs.
