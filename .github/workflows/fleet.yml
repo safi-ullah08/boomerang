@@ -1,0 +1,70 @@
+name: Fleet
+
+# Every 30 minutes: the honest agent and the thief run against the Boomerang wallet and its plain twin, then the
+# watcher cancels what the thief got held, and the run records go to the fleet-data branch for the fleet page (#56).
+# The attack and the watcher share one job: a scheduled run can start late, and the 10-minute hold must not run out
+# before the watcher looks. Switch it off with the repository variable FLEET_ENABLED (anything but "true").
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: fleet
+
+permissions:
+  contents: write
+
+jobs:
+  round:
+    if: vars.FLEET_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    env:
+      RPC_URL: ${{ vars.RPC_URL || 'https://ethereum-sepolia-rpc.publicnode.com' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci --prefix agent && npm ci --prefix watcher
+      - name: Derive the watcher key and note the starting block
+        working-directory: agent
+        env:
+          FLEET_KEY: ${{ secrets.FLEET_KEY }}
+        run: |
+          k=$(node fleet.js --key watcher)
+          echo "::add-mask::$k"
+          echo "WATCHER_KEY=$k" >> "$GITHUB_ENV"
+          echo "FROM_BLOCK=$(node --input-type=module -e 'import { createPublicClient, http } from "viem"; console.log(await createPublicClient({ transport: http(process.env.RPC_URL) }).getBlockNumber())')" >> "$GITHUB_ENV"
+      - name: Recycle, top up, honest task, thief round
+        working-directory: agent
+        continue-on-error: true
+        env:
+          FLEET_KEY: ${{ secrets.FLEET_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          RUNS_OUT: ${{ github.workspace }}/runs.jsonl
+        run: node fleet.js
+      - name: Watcher, once
+        if: always()
+        working-directory: watcher
+        env:
+          OWNERS: "0xcF3808f02BB194f8B3686c1D0A110d0cBbd3b11F"
+          ONCE: "1"
+          STATE_FILE: ${{ runner.temp }}/watcher-state.json
+        # A few blocks for the thief's last payment to be past the watcher's confirmations.
+        run: sleep 45 && node src/watcher.js
+      - name: Publish the run records
+        if: always()
+        run: |
+          [ -s runs.jsonl ] || exit 0
+          git fetch origin fleet-data && git worktree add data origin/fleet-data || { git worktree add --detach data && git -C data checkout --orphan fleet-data && git -C data rm -rfq .; }
+          node -e '
+            const fs = require("fs");
+            const fresh = fs.readFileSync("runs.jsonl", "utf8").trim().split("\n").map(JSON.parse).reverse();
+            const old = fs.existsSync("data/runs.json") ? JSON.parse(fs.readFileSync("data/runs.json", "utf8")) : [];
+            fs.writeFileSync("data/runs.json", JSON.stringify([...fresh, ...old].slice(0, 50), null, 2) + "\n");
+          '
+          cd data
+          git config user.name "fleet" && git config user.email "fleet@users.noreply.github.com"
+          git add runs.json && git commit -qm "Fleet run ${{ github.run_id }}" && git push origin HEAD:fleet-data

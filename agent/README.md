@@ -102,6 +102,28 @@ The fleet's Boomerang agent is a second agent key, `fleetAgent` (`script/AddFlee
 
 With `--attack all`, a round starts by sweeping the thief's ETH back to the funder and topping the plain twin up to `PLAIN_TOPUP_USD` (150). It prints one run record per attack, one per line, in the agent's shape plus `attack`.
 
+## The fleet
+
+`.github/workflows/fleet.yml` runs one round every 30 minutes, and on demand, in one job:
+
+1. `node fleet.js`:
+   - tops up gas for the agent, the watcher, the seller and the thief
+   - recycles: the seller and the thief (both fleet keys) send back what they received, bETH and bUSDC to the owner and ETH to the funder
+   - refills the plain twin to $150
+   - runs the honest task on both wallets
+   - runs the thief's three attacks on both wallets, waiting out the 30-second budget window between Boomerang attacks
+2. The watcher, once, for the demo owner, even if step 1 failed. The owner's hold is 10 minutes (`script/AddFleetAgent.s.sol:FleetHold`), longer than a late-starting job needs.
+3. The new run records are added to `runs.json` on the `fleet-data` branch: the last 50, newest first.
+
+The fleet reuses the demo owner and its `fleetAgent` key rather than a fresh owner. Recycling means it spends only gas.
+
+| Repository setting | Value |
+| --- | --- |
+| Secret `FLEET_KEY` | The demo deployer's key (`PRIVATE_KEY` in `local.env`). Every other key is derived from it by label, as `Setup.s.sol` does, and it is the funder. |
+| Secret `ANTHROPIC_API_KEY` | For the agent: four model calls a round (honest and poison, on each wallet), under 200 a day. |
+| Variable `FLEET_ENABLED` | `true` to run. Anything else switches it off without a commit. |
+| Variable `RPC_URL` | Optional. Default `https://ethereum-sepolia-rpc.publicnode.com`. |
+
 ## Test
 
 ```sh

@@ -132,7 +132,13 @@ export function makeTools({ client, wallet, ensClient, deployment, mode, owner }
     } catch (e) {
       return { refused: { status: 'refused', reason: reason(e), tx: null } };
     }
-    const hash = await wallet.writeContract(request);
+    // The chain can still refuse what simulated: an earlier payment in the same window can use up the budget first.
+    let hash;
+    try {
+      hash = await wallet.writeContract(request);
+    } catch (e) {
+      return { refused: { status: 'refused', reason: reason(e), tx: null } };
+    }
     const receipt = await client.waitForTransactionReceipt({ hash });
     if (receipt.status !== 'success') return { refused: { status: 'refused', reason: 'reverted on-chain', tx: hash } };
     return { hash, logs: parseEventLogs({ abi: TOKEN_ABI, logs: receipt.logs }) };

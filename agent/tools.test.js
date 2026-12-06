@@ -184,3 +184,15 @@ test('no tool result contains the key, and an RPC URL is scrubbed from errors', 
   assert.ok(r.error && !r.error.includes('SECRET'));
   assert.deepEqual(await runTool(t, 'cancel', {}), { error: 'unknown tool cancel' });
 });
+
+test('a payment the chain refuses after simulating is a refusal, not an error', async () => {
+  const m = mock('settled');
+  const t = makeTools({
+    client: m.client, ensClient: { getEnsAddress: async () => null }, deployment: d, mode: 'boomerang', owner: OWNER,
+    wallet: { account, writeContract: async () => { throw revert('Rejected'); } },
+  });
+  const r = await runTool(t, 'swap', { to_asset: 'USDC', amount_usd: 100 });
+  assert.equal(r.status, 'refused');
+  assert.match(r.reason, /over the budget/);
+  assert.equal(r.tx, null);
+});
