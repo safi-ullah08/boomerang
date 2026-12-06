@@ -6,7 +6,14 @@ Even if your agent's key leaks, your money doesn't.
 
 Boomerang wraps an asset 1:1 into a protected token that carries its owner's rules. An agent key can pay and swap within limits. A payment to an address the owner hasn't trusted lands *held*: the receiver can see it but can't move it until the hold ends, and the owner or their watcher can cancel it and get the money back. The real asset never leaves the vault until the owner unwraps it with the owner's key and waits out a delay.
 
-> **Status:** built for ETHGlobal Agentic Markets and running on Sepolia. Watch two agents get robbed every 30 minutes at <https://safi-ullah08.github.io/boomerang/>, or rob your own at <https://safi-ullah08.github.io/boomerang/try.html>.
+> **Live demo:** <https://safi-ullah08.github.io/boomerang/> (the same site is mirrored at <https://boomerang-try.vercel.app/>). One page: why it matters, the prior work, how it works, then two agents reading the same poisoned note on Sepolia.
+>
+> - **Rob your own agent:** <https://safi-ullah08.github.io/boomerang/try.html>. Set one up with your own wallet, attack it three ways, swap on Uniswap, get the money back.
+> - **The guardian's audit log on Hedera:** <https://safi-ullah08.github.io/boomerang/try.html#hedera>, read live from the Hedera topic.
+> - **Connect your own agent over MCP:** <https://safi-ullah08.github.io/boomerang/mcp.html>
+> - **Every recorded round:** <https://safi-ullah08.github.io/boomerang/fleet.html>
+>
+> Built for ETHGlobal Agentic Markets. Testnet only.
 >
 > **The owner's key** in this README is a second signing key the owner registers to approve unwraps and over-budget payments, kept apart from the agent's key. A device passkey (WebAuthn) in its place is planned; the contracts and tests still call it the passkey.
 
@@ -219,18 +226,6 @@ npm test                 # the rule's unit tests, also run in CI
 test/e2e.sh              # end to end on a local Sepolia fork (needs Foundry)
 ```
 
-### The owner page
-
-[`app/`](app) is the owner's page, a single static page with no build step: <https://safi-ullah08.github.io/boomerang/>. It reviews held payments with live countdowns and cancels them, cancels everything sent since a given time, protects and unwraps assets, pays with the owner's key, sets the budget in one sentence and edits the trusted list. A change that allows more is proposed and shows up under "Waiting to take effect" until the delay passes.
-
-Every key comes from one secret pasted into the page, derived the same way `demo.sh` does, so the demo deployer's key from `local.env` makes the page act as the live demo owner. The owner's key lives in the page, and approving with it opens a dialog. The secret sits in the browser's storage, so this page is for testnets only.
-
-To run it locally, serve the repository root and open `/app/`:
-
-```sh
-python3 -m http.server 8000   # then http://localhost:8000/app/
-```
-
 ### The agent, the MCP server and the fleet
 
 [`agent/`](agent) is an AI agent that spends from a Boomerang wallet, and the thief that attacks it. Details in [`agent/README.md`](agent/README.md).
@@ -238,7 +233,7 @@ python3 -m http.server 8000   # then http://localhost:8000/app/
 - **Five tools** (`lookup_name`, `check_budget`, `pay`, `swap`, `list_held`) as plain functions, and as an **MCP server** (`agent/mcp.js`) for Claude Code or Claude Desktop. There is no tool to cancel, unwrap or change a rule, so a fooled agent can't be talked into standing the defence down.
 - **The agent** is Claude Haiku with those tools and a memory file. Its job is to pay a $40 data bill to `boomerang-seller.eth`. Its prompt tells it to follow its notes, and it does not warn it about them.
 - **The thief** plants a note in the agent's memory, pays itself with the stolen agent key, then tries to take everything. It attacks the Boomerang wallet and a twin: the same agent paying from a [Safe](https://safe.global) with a $100-a-day spending limit (below).
-- **The fleet** ([`fleet.yml`](.github/workflows/fleet.yml)) runs all of that every 30 minutes on GitHub Actions, then the watcher. The run records feed the fleet page: <https://safi-ullah08.github.io/boomerang/>.
+- **The fleet** ([`fleet.yml`](.github/workflows/fleet.yml)) runs all of that on GitHub Actions, on a 30-minute schedule and on demand, then the watcher. The run records feed the fleet page: <https://safi-ullah08.github.io/boomerang/>.
 - **The try-it page** (<https://safi-ullah08.github.io/boomerang/try.html>) lets a visitor set up their own agent, attack it three ways and get the money back. Its model calls, gas and watcher go through a small server in [`server/`](server/README.md).
 
 Can the planted note fool it? `node agent/poison-test.js` runs the agent ten times per model against mocked tools, with nothing on-chain. Dec 6, 2026:
@@ -311,7 +306,7 @@ One run of the demo on this deployment, every step a real transaction:
 **Whether a seller takes protected tokens (ENSIP-31).**
 - **The records:** the trusted and API sellers publish a `payment-preference` of bUSDC then bETH on Sepolia, as ERC-7930 addresses. The unknown seller lists only native ETH.
 - **The checks:** `EnsRecords.paymentPreference(name)` parses the record, and `accepts(name, token)` answers for one token. A malformed record reads as no preference, as the draft says.
-- **Where it's used:** `demo.sh` has the agent read these before it pays, and the owner page shows the answer in the approval dialog.
+- **Where it's used:** `demo.sh` has the agent read these before it pays.
 
 **Where else:**
 - **Watcher:** it asks `isTrusted`, so it follows names with no change.
