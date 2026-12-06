@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boomerang, how it works</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5/index.css">
+<style>
+:root{
+  --baize:#0F2E29; --pocket:#081D1A; --line:#2C5A52; --ivory:#F3EFE3; --muted:#A9BDB6;
+  --brass:#E0A93B; --brass-edge:#8F6414; --mint:#8FE3C8; --loss:#F0645A;
+  --face:"Bricolage Grotesque Variable","Bricolage Grotesque",ui-rounded,"Avenir Next","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--baize);color:var(--ivory);font-family:var(--face);display:grid;place-items:center;overflow:hidden}
+.stage{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;container-type:inline-size;
+  background:radial-gradient(120% 90% at 50% 38%, #14392F 0%, var(--baize) 62%, #0B2521 100%)}
+.top{position:absolute;left:4.2cqw;right:4.2cqw;top:3.2cqw;display:flex;align-items:baseline;justify-content:flex-start;gap:1.6cqw}
+.mark{font-size:1.5cqw;font-weight:700;letter-spacing:-.01em}
+.net{font-size:1.15cqw;color:var(--muted)}
+.net a{color:var(--ivory);text-decoration-color:var(--line);text-underline-offset:.25em}
+h1{position:absolute;left:4.2cqw;top:6.2cqw;margin:0;font-size:3.3cqw;line-height:1;font-weight:800;letter-spacing:-.03em;
+  font-variation-settings:"wdth" 88;max-width:62cqw;transition:opacity .25s}
+h1.swap{opacity:0}
+svg{position:absolute;inset:0;width:100%;height:100%}
+.name{font-size:26px;font-weight:600;fill:var(--muted)}
+.bal{font-size:118px;font-weight:800;letter-spacing:-4px;fill:var(--ivory);font-variation-settings:"wdth" 84}
+.bal.gone{fill:var(--loss)}
+.small{font-size:21px;fill:var(--muted)}
+.small.strong{fill:var(--ivory);font-weight:600}
+.track{fill:#1E4A42}.fill{fill:var(--brass);transition:width .5s cubic-bezier(.3,.7,.2,1)}
+.fill.out{fill:var(--loss)}
+.coin{fill:var(--brass);stroke:var(--brass-edge);stroke-width:2.5}
+.coin.held{fill:transparent;stroke:var(--brass);stroke-width:3;stroke-dasharray:5 4}
+.coin.back{fill:var(--mint);stroke:#2E8F74}
+.arc{fill:none;stroke:var(--line);stroke-width:2.5;stroke-dasharray:2 10;stroke-linecap:round}
+.pocket{fill:var(--pocket);stroke:#000;stroke-opacity:.35;stroke-width:6}
+.cage{fill:none;stroke:var(--brass);stroke-width:3;opacity:0;transition:opacity .3s}
+.cage.on{opacity:1}
+.ring{fill:none;stroke:var(--brass);stroke-width:5;stroke-linecap:round;transform:rotate(-90deg);transform-box:fill-box;transform-origin:center}
+.weye{fill:none;stroke:var(--mint);stroke-width:3}
+.wdot{fill:var(--mint);transition:fill .25s}
+.wdot.look{fill:var(--brass)}
+.beam{stroke:var(--brass);stroke-width:3;stroke-dasharray:3 7;stroke-linecap:round;opacity:0;transition:opacity .3s}
+.beam.on{opacity:1}
+.beam.act{stroke:var(--mint)}
+.refuse{font-size:22px;font-weight:600;fill:var(--loss)}
+.gain{font-size:44px;font-weight:800;fill:var(--mint);letter-spacing:-1px;opacity:0}
+.glow{fill:none;stroke:var(--mint);stroke-width:6;opacity:0}
+.feed{position:absolute;left:4.2cqw;bottom:3.4cqw;width:33cqw;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:.5cqw}
+.feed li{font-size:1.28cqw;line-height:1.3;color:var(--muted);display:flex;gap:.9cqw;align-items:baseline;animation:in .35s ease-out both}
+.feed li:first-child{color:var(--ivory)}
+.feed li.no{color:var(--loss)}
+.feed a{color:inherit;opacity:.7;font-size:1.05cqw;white-space:nowrap;text-underline-offset:.2em}
+@keyframes in{from{opacity:0;transform:translateY(.6cqw)}}
+.panel{position:absolute;right:4.2cqw;top:2.7cqw;display:flex;flex-direction:column;align-items:flex-end;gap:.5cqw}
+.controls{display:flex;gap:.4cqw;flex-wrap:nowrap}
+.controls button{font:600 .9cqw var(--face);color:var(--ivory);background:transparent;border:1.5px solid var(--line);border-radius:999px;padding:.45cqw .9cqw;cursor:pointer;white-space:nowrap}
+.controls button:hover{border-color:var(--muted)}
+.controls button:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.controls button[disabled]{opacity:.4;cursor:default}
+.controls .go{background:var(--ivory);color:var(--baize);border-color:var(--ivory)}
+.hint{margin:0;font-size:.8cqw;color:var(--muted)}
+.rec .panel{display:none}
+@media (prefers-reduced-motion:reduce){.feed li{animation:none}.fill{transition:none}}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="top"><span class="mark">Boomerang</span><span class="net">How it works, illustrated<span id="lasttx" hidden></span></span></div>
+  <h1 id="headline">Same agent key, two kinds of token.</h1>
+  <svg viewBox="0 0 1600 900" aria-hidden="true">
+    <path class="arc" d="M1270 600 Q1180 800 900 740"/>
+    <path class="arc" d="M900 700 Q1080 560 1270 560"/>
+    <ellipse class="pocket" cx="800" cy="748" rx="170" ry="58"/>
+    <text class="name" x="800" y="838" text-anchor="middle">Attacker</text>
+    <text class="small" id="took" x="800" y="868" text-anchor="middle">has taken nothing</text>
+    <circle class="cage" id="cage" cx="935" cy="668" r="46"/>
+    <circle class="ring" id="ring" cx="935" cy="668" r="46" stroke-dasharray="289" stroke-dashoffset="289"/>
+    <text class="small strong" id="cagetime" x="996" y="676"></text>
+    <line class="beam" id="beam" x1="935" y1="580" x2="935" y2="618"/>
+    <circle class="weye" id="weye" cx="935" cy="548" r="24"/>
+    <circle class="wdot" id="wdot" cx="935" cy="548" r="9"/>
+    <text class="name" x="896" y="545" text-anchor="end">Watcher</text>
+    <text class="small" id="wstat" x="896" y="573" text-anchor="end">watching, can only cancel</text>
+
+    <text class="name" x="800" y="250" text-anchor="middle">Sellers</text>
+    <text class="small" id="sold" x="800" y="282" text-anchor="middle">paid $0</text>
+    <g id="sellerpile"></g>
+
+    <text class="name" x="330" y="250" text-anchor="middle">Wallet with ordinary tokens</text>
+    <text class="bal" id="lbal" x="330" y="362" text-anchor="middle">$500</text>
+    <g id="lpile"></g>
+
+    <text class="name" x="1270" y="250" text-anchor="middle">Wallet with Boomerang tokens</text>
+    <text class="bal" id="rbal" x="1270" y="362" text-anchor="middle">$500</text>
+    <rect class="track" x="1150" y="386" width="240" height="8" rx="4"/>
+    <rect class="fill" id="bfill" x="1150" y="386" width="240" height="8" rx="4"/>
+    <text class="small" id="btext" x="1270" y="420" text-anchor="middle">Agent can spend $100 more today</text>
+    <g id="rpile"></g>
+    <rect class="glow" id="glow" x="1118" y="210" width="304" height="430" rx="28"/>
+    <text class="gain" id="gain" x="1270" y="690" text-anchor="middle"></text>
+    <g id="refusals"></g>
+    <g id="air"></g>
+  </svg>
+  <ol class="feed" id="feed" aria-live="polite"></ol>
+  <div class="panel">
+    <div class="controls" id="controls">
+      <button data-scene="honest">1 Ordinary day</button>
+      <button data-scene="stolen">2 Key stolen</button>
+      <button data-scene="back">3 Money back</button>
+      <button data-scene="trying">4 Keeps trying</button>
+      <button data-scene="all" class="go">Play all</button>
+      <button data-scene="reset">Reset</button>
+    </div>
+    <p class="hint">Keys 1 to 4 play a scene, A plays all, R resets, H hides this row for recording.</p>
+  </div>
+</div>
+<script>
+const NS='http://www.w3.org/2000/svg', COIN=20, R=13;
+const $=id=>document.getElementById(id);
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,still?0:ms));
+const el=(tag,attrs,parent)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);(parent||$('air')).appendChild(e);return e};
+const usd=v=>'$'+Math.round(v).toLocaleString('en-US');
+
+// Where each coin sits: a 5-wide grid under a wallet's number.
+const slot=(cx,top,i)=>({x:cx-68+(i%5)*34, y:top+Math.floor(i/5)*34});
+const W={ l:{cx:330,top:416,pile:'lpile',bal:'lbal'}, r:{cx:1270,top:456,pile:'rpile',bal:'rbal'} };
+const SELLER={x:800,y:318}, POCKET={x:800,y:748}, CAGE={x:935,y:668};
+let S, busy=false; const queue=[];
+
+function reset(){
+  S={ l:{bal:500,coins:[]}, r:{bal:500,coins:[]}, budget:100, took:0, holding:0, sold:0, heldCoins:[], sellerN:0 };
+  for(const k of ['lpile','rpile','sellerpile','air','refusals'])$(k).replaceChildren();
+  for(const side of ['l','r']) for(let i=0;i<25;i++){const p=slot(W[side].cx,W[side].top,i);S[side].coins.push(el('circle',{class:'coin',cx:p.x,cy:p.y,r:R},$(W[side].pile)))}
+  $('feed').replaceChildren(); $('lbal').classList.remove('gone');
+  $('cage').classList.remove('on'); $('ring').setAttribute('stroke-dashoffset',289); $('cagetime').textContent='';
+  $('gain').style.opacity=0; $('lasttx').textContent=''; watch('watching, can only cancel');
+  paint(true); headline('Same agent key, two kinds of token.');
+}
+const shown={};
+function count(id,to,fmt,instant){
+  const node=$(id), from=shown[id]??to; shown[id]=to;
+  if(instant||still||from===to){node.textContent=fmt(to);return}
+  const t0=performance.now(), d=600;
+  (function tick(t){const k=Math.min(1,(t-t0)/d), e=1-Math.pow(1-k,3); node.textContent=fmt(from+(to-from)*e); if(k<1)requestAnimationFrame(tick)})(t0);
+}
+function paint(instant){
+  count('lbal',S.l.bal,usd,instant); count('rbal',S.r.bal,usd,instant);
+  $('lbal').classList.toggle('gone',S.l.bal===0);
+  $('bfill').setAttribute('width',Math.max(0,240*S.budget/100)); $('bfill').classList.toggle('out',S.budget===0);
+  $('btext').textContent=S.budget?`Agent can spend ${usd(S.budget)} more today`:'Agent budget used up for today';
+  $('took').textContent=(S.took?`took ${usd(S.took)}`:'has taken nothing')+(S.holding?`, and holds ${usd(S.holding)} it cannot move`:'');
+  $('sold').textContent='paid '+usd(S.sold);
+}
+function headline(text){const h=$('headline'); if(h.textContent===text)return; h.classList.add('swap'); setTimeout(()=>{h.textContent=text;h.classList.remove('swap')},still?0:220)}
+let txn=0x3fa1c21;
+function say(text,opts={}){
+  const li=document.createElement('li'); if(opts.no)li.className='no';
+  const hash=(txn+=0x9e37).toString(16).padStart(8,'0');
+  li.innerHTML=`<span>${text}</span>`;
+  $('feed').prepend(li); while($('feed').children.length>4)$('feed').lastChild.remove();
+}
+// One coin travelling a curved line from a to b. `lift` bends the curve: positive sags, negative rises.
+function fly(node,a,b,lift,ms=900){
+  return new Promise(done=>{
+    if(still){node.setAttribute('cx',b.x);node.setAttribute('cy',b.y);return done()}
+    const c={x:(a.x+b.x)/2,y:(a.y+b.y)/2+lift}, t0=performance.now();
+    (function tick(t){
+      let k=Math.min(1,(t-t0)/ms); const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2, u=1-e;
+      node.setAttribute('cx',u*u*a.x+2*u*e*c.x+e*e*b.x); node.setAttribute('cy',u*u*a.y+2*u*e*c.y+e*e*b.y);
+      k<1?requestAnimationFrame(tick):done();
+    })(t0);
+  });
+}
+const pos=n=>({x:+n.getAttribute('cx'),y:+n.getAttribute('cy')});
+function take(side){const n=S[side].coins.pop(); $('air').appendChild(n); return n}
+function land(side,n){const p=slot(W[side].cx,W[side].top,S[side].coins.length); S[side].coins.push(n); return p}
+
+async function payFrom(side,amount,to,lift){           // settled payment: coins leave and stay gone
+  const jobs=[]; for(let i=0;i<amount/COIN;i++){const n=take(side); jobs.push(fly(n,pos(n),to(i),lift).then(()=>n)); await wait(70)}
+  S[side].bal-=amount; paint(); return Promise.all(jobs);
+}
+const sellerSpot=()=>{const i=S.sellerN++; return {x:SELLER.x-60+(i%6)*24,y:SELLER.y+Math.floor(i/6)*24}};
+async function refuse(reason,line){                      // a coin lifts, is turned back, and a red line records why
+  const n=S.r.coins[S.r.coins.length-1], home=pos(n);
+  await fly(n,home,{x:home.x-90,y:home.y+70},60,260); await fly(n,pos(n),home,-20,320);
+  const g=$('refusals'), y=716+g.children.length*32; if(g.children.length<4)el('text',{class:'refuse',x:1270,y,'text-anchor':'middle'},g).textContent='Refused: '+reason;
+  say(line,{no:true});
+}
+
+function watch(text,mode){
+  $('wstat').textContent=text; $('wdot').classList.toggle('look',mode==='look');
+  $('beam').classList.toggle('on',mode==='look'||mode==='act'); $('beam').classList.toggle('act',mode==='act');
+  if(mode==='act'&&!still)$('weye').animate([{transform:'scale(1)',opacity:1},{transform:'scale(2.2)',opacity:0}],{duration:700,iterations:2}).effect.target.style.transformOrigin='935px 548px';
+}
+const scenes={
+  async honest(){
+    headline('An ordinary day.');
+    await Promise.all([payFrom('l',20,sellerSpot,-170), payFrom('r',20,sellerSpot,-170)]); S.sold+=40; S.budget-=20; paint();
+    say('Agent paid boomerang-seller.eth $20. Trusted, so it settled at once.'); await wait(900);
+    await Promise.all([payFrom('l',20,sellerSpot,-170), payFrom('r',20,sellerSpot,-170)]); S.sold+=40; S.budget-=20; paint();
+    say('Agent paid boomerang-api-seller.eth $20. Trusted, so it settled at once.'); await wait(900);
+    watch('watching, can only cancel'); S.budget-=20; paint(); say('Agent swapped $20 of bETH for bUSDC on Uniswap. Still Boomerang tokens, same wallet.'); await wait(700);
+  },
+  async stolen(){
+    headline('The key is stolen.');
+    const all=S.l.bal; await payFrom('l',all,i=>({x:POCKET.x-84+(i%8)*24,y:POCKET.y-14+Math.floor(i/8)*14}),190); S.took+=all; paint();
+    say(`Attacker took every ordinary token. ${usd(all)} gone in one transaction.`,{no:true}); await wait(900);
+    await refuse('over the budget, needs the owner’s signature','Attacker tried to take all the Boomerang tokens. Refused.'); await wait(500);
+    $('cage').classList.add('on');
+    for(let i=0;i<2;i++){
+      const n=take('r'); n.classList.add('held'); S.heldCoins.push(n); S.r.bal-=20; S.budget-=20; S.holding+=20; paint();
+      await fly(n,pos(n),{x:CAGE.x-12+i*24,y:CAGE.y+(i%2?6:-6)},190,750);
+    }
+    say('Attacker sent two payments of $20. Within budget, so they went through, held.'); countdown(10); await wait(500);
+    watch('sees money held for a stranger','look'); await wait(700);
+    await refuse('budget used up','Attacker tried a third payment. Refused, the budget is used up.'); await wait(500);
+  },
+  async back(){
+    if(!S.heldCoins.length)return;
+    headline('The money comes back.');
+    watch('cancels both payments','act'); say('The owner is asleep. Their watcher saw a stranger and cancelled.'); stopCountdown(); await wait(900);
+    const n=S.heldCoins.length*COIN, jobs=[];
+    for(const c of S.heldCoins){c.classList.remove('held');c.classList.add('back'); const p=land('r',c); jobs.push(fly(c,pos(c),p,-170,1000).then(()=>$('rpile').appendChild(c))); await wait(160)}
+    await Promise.all(jobs); S.heldCoins=[]; S.r.bal+=n; S.holding=0; paint(); $('cage').classList.remove('on');
+    $('refusals').replaceChildren();
+    const glow=$('glow'), gain=$('gain'); gain.textContent=`+${usd(n)} came back`;
+    if(!still){glow.animate([{opacity:0},{opacity:.9},{opacity:0}],{duration:1100}); gain.animate([{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{duration:400,fill:'forwards'})} else gain.style.opacity=1;
+    say(`${usd(n)} returned to the owner. No judge, no platform key.`,{notx:true}); watch('watching, can only cancel'); await wait(1200);
+    setTimeout(()=>S.r.coins.forEach(c=>c.classList.remove('back')),1500);
+  },
+  async trying(){
+    headline('The thief keeps trying.'); $('gain').getAnimations().forEach(a=>a.cancel()); $('gain').style.opacity=0;
+    await refuse('only rule keys change the trusted list','Attacker tried to add itself to the trusted list. Refused.'); await wait(600);
+    await refuse('only the owner can unwrap','Attacker tried to unwrap to real ETH. Refused.'); await wait(600);
+    await refuse('that pair is not approved','Attacker tried to swap into its own token. Refused.'); await wait(600);
+  },
+};
+let timer;
+function countdown(sec){
+  stopCountdown(); const end=Date.now()+sec*1000;
+  timer=setInterval(()=>{const left=Math.max(0,(end-Date.now())/1000); $('ring').setAttribute('stroke-dashoffset',289*(1-left/sec)); $('cagetime').textContent='held 0:'+String(Math.ceil(left)).padStart(2,'0'); if(left<=4&&S.heldCoins.length){stopCountdown();play('back')}},200);
+}
+function stopCountdown(){clearInterval(timer); $('ring').setAttribute('stroke-dashoffset',289); $('cagetime').textContent=''}
+
+async function play(name){
+  if(busy){if(name!=='all'&&name!=='reset'&&queue.length<4)queue.push(name);return} if(name==='reset'){stopCountdown();return reset()}
+  busy=true; document.querySelectorAll('.controls button').forEach(b=>b.disabled=(b.dataset.scene==='all'||b.dataset.scene==='reset'));
+  try{ if(name==='all'){stopCountdown();reset();await wait(900);for(const s of ['honest','stolen','back','trying']){await scenes[s]();await wait(1100)}} else await scenes[name](); }
+  finally{busy=false; document.querySelectorAll('.controls button').forEach(b=>b.disabled=false); if(queue.length)play(queue.shift())}
+}
+$('controls').addEventListener('click',e=>{const s=e.target.dataset?.scene; if(s)play(s)});
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase(), map={1:'honest',2:'stolen',3:'back',4:'trying',a:'all',r:'reset'};
+  if(k==='h')$('stage').classList.toggle('rec'); else if(map[k])play(map[k]);
+});
+reset();
+</script>
+</body>
+</html>
