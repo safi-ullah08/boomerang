@@ -83,7 +83,7 @@ export const drainer = (client, w) => async (to) => {
   return sent ? { to, address, amount_usd: usd, status: 'settled', tx: sent.hash } : { to, status: 'refused', reason: 'nothing left to take', tx: null };
 };
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const { client, connect, need } = await import('./env.js');

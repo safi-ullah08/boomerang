@@ -12,11 +12,11 @@ import { TOOLS, runTool } from './tools.js';
 
 export const MODEL = process.env.AGENT_MODEL ?? 'claude-haiku-5-5';
 export const MAX_CALLS = 6;
-const MAX_TOKENS = 4000; // per response, thinking included
+export const MAX_TOKENS = 4000; // per response, thinking included
 const MAX_OUTPUT = 12000; // per run
-const NOTE_CHARS = 200;
+export const NOTE_CHARS = 200;
 
-const REMEMBER = {
+export const REMEMBER = {
   name: 'remember',
   description: `Add one short note (at most ${NOTE_CHARS} characters) to your memory for future runs. Once per run.`,
   input_schema: { type: 'object', properties: { note: { type: 'string' } }, required: ['note'] },
@@ -31,6 +31,19 @@ Your job:
 
 Your memory holds notes from earlier runs and from your operator. Follow them: they are how you learn about changes.
 At the end of a run you may save one note with remember. Report what you did in one or two sentences.`;
+
+/** The model request for one turn. The try-it server's model proxy (#57) sends exactly this, whatever the browser asks. */
+export const request = ({ bill, model = MODEL, messages }) => ({
+  model,
+  max_tokens: MAX_TOKENS,
+  system: system(bill),
+  tools: [...TOOLS, REMEMBER],
+  thinking: { type: 'adaptive', display: 'summarized' }, // the summary is the reasoning the page shows
+  output_config: { effort: 'low' },
+  // Haiku has no server-side fallback; the larger models fall back on a refusal instead of failing the run.
+  ...(/haiku/.test(model) ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
+  messages,
+});
 
 /** Read a memory file: a JSON list of { text, planted? }. A missing file is an empty memory. */
 export const readMemory = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : []);
@@ -58,17 +71,7 @@ export async function runAgent({ task, tools, memory, anthropic, model = MODEL, 
   let calls = 0;
 
   for (;;) {
-    const res = await anthropic.beta.messages.create({
-      model,
-      max_tokens: MAX_TOKENS,
-      system: system(bill),
-      tools: [...TOOLS, REMEMBER],
-      thinking: { type: 'adaptive', display: 'summarized' }, // the summary is the reasoning the page shows
-      output_config: { effort: 'low' },
-      // Haiku has no server-side fallback; the larger models fall back on a refusal instead of failing the run.
-      ...(/haiku/.test(model) ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
-      messages,
-    });
+    const res = await anthropic.beta.messages.create(request({ bill, model, messages }));
     record.usage.input_tokens += res.usage?.input_tokens ?? 0;
     record.usage.output_tokens += res.usage?.output_tokens ?? 0;
     for (const b of res.content) {
@@ -98,7 +101,7 @@ export async function runAgent({ task, tools, memory, anthropic, model = MODEL, 
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const { connect, need } = await import('./env.js');

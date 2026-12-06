@@ -1,0 +1,9 @@
+local.env
+.env
+*.env
+/lib/
+/out/
+/cache/
+/broadcast/
+/test/
+/src/
