@@ -8,3 +8,4 @@ deployments/*-setup.json
 # Local keys for the demo deployer.
 local.env
 .venv-halmos/
+node_modules/

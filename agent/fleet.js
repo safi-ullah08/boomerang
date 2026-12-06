@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 /** The key for a label, derived the same way as Setup.s.sol's `key(label)`. */
 export const derive = (pk, label) => keccak256(encodeAbiParameters([{ type: 'uint256' }, { type: 'string' }], [BigInt(pk), label]));
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const pk = process.env.FLEET_KEY || (console.error('set FLEET_KEY'), process.exit(1));
   const label = process.argv[process.argv.indexOf('--key') + 1];
   if (process.argv.includes('--key')) (console.log(derive(pk, label)), process.exit(0));

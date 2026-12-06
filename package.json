@@ -1,0 +1,17 @@
+{
+  "name": "boomerang-try-server",
+  "private": true,
+  "type": "module",
+  "description": "The try-it server (#57): model proxy, gas and watch-once, as Vercel functions in api/.",
+  "scripts": {
+    "test": "node --test server/",
+    "dev": "node server/dev.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "viem": "^2.58.10"
+  }
+}
