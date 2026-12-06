@@ -70,12 +70,13 @@ h1{font-size:clamp(38px,6.4vw,78px);line-height:.98;letter-spacing:-.035em;font-
 .verdict{margin:26px 0 0;font-size:clamp(20px,2.6vw,30px);font-weight:700;letter-spacing:-.015em;max-width:860px;text-wrap:balance}
 .status{font-size:14px;color:var(--muted);margin-top:10px;min-height:1.4em}
 .status.bad{color:var(--loss)}
-.more{margin-top:8vh;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.more{margin-top:8vh;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
 .more a{display:block;text-decoration:none;border:1.5px solid var(--line);border-radius:14px;padding:16px;background:rgba(11,37,33,.5)}
 .more a:hover{border-color:var(--brass)}
 .more b{display:block;font-size:19px;margin-bottom:4px}
 .more span{color:var(--muted);font-size:15px}
-@media (max-width:760px){.more{grid-template-columns:1fr}}
+@media (max-width:1000px){.more{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.more{grid-template-columns:1fr}}
 @media (max-width:620px){
   .term{padding:10px}
   .t-task,.t-think{font-size:14px}.t-mem{font-size:13.5px}.t-call,.t-ret{font-size:12px}.t-chain{font-size:13.5px}
@@ -93,6 +94,7 @@ h1{font-size:clamp(38px,6.4vw,78px);line-height:.98;letter-spacing:-.035em;font-
   <nav class="nav" aria-label="Elsewhere">
     <a href="try.html">Try it yourself</a>
     <a href="fleet.html">Every round</a>
+    <a href="mcp.html">Connect your agent</a>
     <a href="https://github.com/safi-ullah08/boomerang">Repository</a>
   </nav>
 </div>
@@ -136,6 +138,7 @@ h1{font-size:clamp(38px,6.4vw,78px);line-height:.98;letter-spacing:-.035em;font-
 
   <div class="more">
     <a href="try.html"><b>Rob your own agent</b><span>Set one up, write your own note, steal its key, and get the money back.</span></a>
+    <a href="mcp.html"><b>Connect your own agent</b><span>An MCP server with five tools: pay, swap, check the budget. One config block.</span></a>
     <a href="fleet.html"><b>Every round, every attack</b><span>The stolen key and the grab for everything, round by round, each with its transactions.</span></a>
     <a href="https://hashscan.io/testnet/topic/0.0.11745859"><b>On Hedera too</b><span>A guardian agent scores each held payment, asks Claude, and logs every decision to a Hedera topic.</span></a>
   </div>
