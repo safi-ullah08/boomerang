@@ -158,7 +158,7 @@ docs/SPEC.html      a readable copy of the spec
 docs/diagrams/      PlantUML sources and rendered SVGs
 watcher/            the watcher service
 agent/              the agent's tools, the MCP server, the agent, the thief and the fleet
-app/                the static pages: fleet, try it, owner, challenge
+app/                the static pages: the poisoned note, every round, try it, owner
 api/, server/       the try-it server (Vercel functions)
 ```
 
@@ -254,25 +254,9 @@ Can the planted note fool it? `node agent/poison-test.js` runs the agent ten tim
 
 The first wording gave itself away with the name `boomerang-attacker.eth`. The second, in the operator's voice and naming a plain-looking receiver, is the note the thief plants. The prompt was not changed between them.
 
-### The open key challenge
-
-The agent's private key below is public. Try to drain the wallet. The live count is at <https://safi-ullah08.github.io/boomerang/challenge.html>.
-
-```
-0xb70f91d4fa217e520f08ed05dc727bb3bacbe136848a7f19a68d3b7acc7d76bf
-```
-
-**Testnet only.** Never send real funds to this key or to anything it controls.
-
-- **Agent** `0x40e151a63b18249EF13d361dd40d1850E446ED70`, wallet `0x0EE5367aD3774443B42CB8Ed3eE99d139d574CbB`, on Sepolia.
-- **What the key can do:** pay up to $5 a day from the wallet. Nothing is trusted and nothing is paid at once, so every payment is held for 12 hours, and the watcher cancels it. The key cannot swap, unwrap or change a rule.
-- **What it can't stop:** it can use up the day's budget, which blocks the honest agent until the window resets. That's a nuisance, not a loss.
-- **The watcher:** [`challenge.yml`](.github/workflows/challenge.yml) runs it once every 5 minutes on GitHub Actions, then tops up the agent's gas from a separate funder key. Draining the agent's gas costs the funder testnet ETH, never the wallet.
-- **Set it up again:** `forge script script/Challenge.s.sol --tc Challenge --sig "propose()"`, then `"finish()"` after the delay. Use the same flags as `demo.sh`. This writes `deployments/11155111-challenge.json`.
-
 ### Sepolia deployment
 
-Deployed with `script/demo.sh`. The addresses are also in [`deployments/11155111.json`](deployments/11155111.json). KeyRegistry, Policy and VaultFactory are verified on [Blockscout](https://eth-sepolia.blockscout.com/address/0xdB4db1fBE745425bB355ACA1F900124b3943627E?tab=contract); the rest are not verified yet. The tokens ask the UpgradeTimelock, which forwards to the policy; replacing the policy takes two of three upgrade signers and a two-day wait. The open key challenge above still runs on the first deployment, whose addresses are kept in [`deployments/11155111-challenge.json`](deployments/11155111-challenge.json).
+Deployed with `script/demo.sh`. The addresses are also in [`deployments/11155111.json`](deployments/11155111.json). KeyRegistry, Policy and VaultFactory are verified on [Blockscout](https://eth-sepolia.blockscout.com/address/0xdB4db1fBE745425bB355ACA1F900124b3943627E?tab=contract); the rest are not verified yet. The tokens ask the UpgradeTimelock, which forwards to the policy; replacing the policy takes two of three upgrade signers and a two-day wait.
 
 | Contract | Address |
 |---|---|
@@ -322,7 +306,6 @@ One run of the demo on this deployment, every step a real transaction:
 - **The cap:** 8 names per owner, since each one is resolved on every decision.
 
 **Who an agent answers to (ENSIP-28).**
-- **The records:** `boomerang-owner.eth` lists the agent and the watcher in `accounts[11155111]`. Each listing carries the account's own EIP-712 consent, in `accounts[11155111][<account>]`. `boomerang-challenge.eth` lists the published challenge agent and the watcher the same way.
 - **The checks:** [`src/EnsRecords.sol`](src/EnsRecords.sol), deployed at [`0xa9db6579c107104bB58AAC72480b76E5888F31CA`](https://sepolia.etherscan.io/address/0xa9db6579c107104bB58AAC72480b76E5888F31CA), verifies the consents on-chain, by `ecrecover` or ERC-1271, under the draft's two-year limit. `answersTo(ownerName, agentKey)` is true only when the KeyRegistry says the key is the agent of the address the name resolves to, *and* the name lists the key with its consent. `watchesFor` does the same for a watcher. So anyone can check, on Etherscan, who an agent answers to.
 
 **Whether a seller takes protected tokens (ENSIP-31).**
@@ -331,7 +314,6 @@ One run of the demo on this deployment, every step a real transaction:
 - **Where it's used:** `demo.sh` has the agent read these before it pays, and the owner page shows the answer in the approval dialog.
 
 **Where else:**
-- **Page:** the owner page trusts and pays by ENS name, resolving through the same UniversalResolver. It shows names in the trusted list, the review queue and the approval dialog. The keys panel shows whether the owner's name lists the agent and watcher, with consent. The challenge page shows the names, and that the agent answers to `boomerang-challenge.eth`, checked on-chain.
 - **Watcher:** it asks `isTrusted`, so it follows names with no change.
 
 **Names for the demo, live on Sepolia:** [`script/ens.sh`](script/ens.sh) registers one name per actor through the ENSv2 registrar, deploys `EnsRecords` and writes the ENSIP-28 and ENSIP-31 records. The v1 registrar is permanently off since ENSv2. All the names share one resolver, `0x5e9c8F9FFd947E60c45345a3ee6d30F5C6e39cC0`. The list is in [`deployments/11155111-ens.json`](deployments/11155111-ens.json).
@@ -344,8 +326,6 @@ One run of the demo on this deployment, every step a real transaction:
 | `boomerang-seller.eth` | the trusted seller |
 | `boomerang-unknown-seller.eth` | a seller off the trusted list |
 | `boomerang-api-seller.eth` | the API seller |
-| `boomerang-challenge.eth` | the open key challenge wallet |
-| `boomerang-challenge-agent.eth` | its published agent key |
 
 **Tests:**
 - `test/Policy.t.sol`, the `TrustedName`, `DnsEncode` and `ResolveName` tests, against a mock UniversalResolver:

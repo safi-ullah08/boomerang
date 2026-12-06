@@ -1,9 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "",
-  "outputDirectory": "app",
+  "buildCommand": "mkdir -p site/deployments site/agent && cp -r app/. site/ && cp deployments/*.json site/deployments/ && cp agent/tools.js site/agent/ && rm -f site/deployments/*-setup.json",
+  "outputDirectory": "site",
   "functions": {
-    "api/*.js": { "maxDuration": 60 }
+    "api/*.js": {
+      "maxDuration": 60
+    }
   }
 }
