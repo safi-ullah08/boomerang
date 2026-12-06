@@ -593,6 +593,7 @@ async function boot() {
   button('attack-key', stealKey);
   button('attack-owner', stealOwner);
   $('reset').addEventListener('click', () => { sessionStorage.removeItem(STORE); location.reload(); });
+  $('restart').addEventListener('click', () => { sessionStorage.removeItem(STORE); location.reload(); });
   try {
     const cfg = await api('watch');
     W = cfg.watcher;
@@ -602,8 +603,16 @@ async function boot() {
     status(`${e.message} ${F.agentKey ? 'Setup and the poisoned-memory attack need it; the house agent’s stolen-key attack works without it.' : 'Setup and the attacks need it.'}`, true);
   }
   if (S.mode) {
-    status('Picking up where you left off…');
-    await act($('start-' + S.mode), () => start(S.mode));
+    // Carrying on by itself is fine only when it cannot open the visitor's wallet: a finished setup on throwaway
+    // keys, or the house agent. Anything else waits for a press, so a reload never pops a wallet window.
+    $('restart').hidden = false;
+    if (S.mode === 'house' || (S.setupDone && S.mode === 'defaults')) {
+      status('Picking up where you left off…');
+      await act($('start-' + S.mode), () => start(S.mode));
+    } else {
+      $('start-' + S.mode).textContent = S.setupDone ? 'Reconnect and carry on' : 'Carry on with the setup you started';
+      status('You have a setup in progress. Nothing opens your wallet until you press a button.');
+    }
   }
 }
 
