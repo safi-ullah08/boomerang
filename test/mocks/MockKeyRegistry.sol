@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.39;
 
 /// @dev Stands in for the key registry (#3): agent keys and watchers set directly, with no rule keys or delays.

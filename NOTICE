@@ -1,0 +1,18 @@
+Boomerang
+Copyright 2026 Safi Mubashir
+
+This product includes software developed by Safi Mubashir.
+Source: https://github.com/safi-ullah08/boomerang
+
+If you copy, deploy or build on Boomerang, the Apache License 2.0 (section 4)
+requires that you keep this NOTICE file with it and state the changes you made.
+A line such as "Built on Boomerang by Safi Mubashir" in your own documentation
+is the simplest way to do that, and is appreciated.
+
+Third-party code, kept under its own licence as marked in each file:
+
+- src/libraries/TickMath.sol and src/libraries/OracleLibrary.sol, from Uniswap v3
+  (GPL-2.0-or-later).
+- src/libraries/FullMath.sol, from Uniswap v3 (MIT).
+- src/interfaces/external/: interfaces of third-party contracts.
+- lib/: dependencies, each under the licence in its own folder.

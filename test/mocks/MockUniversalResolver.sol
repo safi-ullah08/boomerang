@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.39;
 
 /// @notice ENS's UniversalResolver `resolve`, for `addr(bytes32)` and `data(bytes32,string)`: settable per node, able
