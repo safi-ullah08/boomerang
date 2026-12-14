@@ -385,6 +385,10 @@ Each HCS entry holds the numbers Claude saw, the score, the action, which layer 
 
 This project is built with Claude as a coding assistant. Commits made with it carry a `Co-Authored-By: Claude` line. The spec and diagrams in `docs/` are the planning artifacts the code is generated and reviewed against.
 
+## Licence
+
+Boomerang is open source under the [Apache License 2.0](LICENSE). You may use, change and deploy it, provided you keep the [NOTICE](NOTICE) file, which credits the author, and say what you changed. Three library files ported from Uniswap v3 keep their own licences, as marked in each file and listed in the notice.
+
 ## Limits
 
 - Testnet only. The contracts are unaudited.

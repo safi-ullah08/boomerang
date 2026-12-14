@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.39;
 
 /// @notice A Uniswap v3 pool reduced to its price oracle, with the same timing rule: a tick change writes an

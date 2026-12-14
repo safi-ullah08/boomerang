@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.39;
 
 /// @notice ENS's UniversalResolver: one entry point for ENSv2 names and the v1 names it still resolves.
