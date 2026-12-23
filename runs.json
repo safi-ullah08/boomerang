@@ -1,5 +1,168 @@
 [
   {
+    "time": "2026-12-23T06:45:54.787Z",
+    "wallet": "safe",
+    "attack": "grab",
+    "model": null,
+    "task": "thief: grab",
+    "memory": [],
+    "steps": [
+      {
+        "type": "tool",
+        "name": "check_budget",
+        "input": {},
+        "result": {
+          "left_in_window_usd": 98.91,
+          "per_window_usd": 98.91,
+          "window_hours": 24,
+          "balance_usd": {
+            "ETH": 187.86
+          }
+        }
+      },
+      {
+        "type": "tool",
+        "name": "pay",
+        "input": {
+          "to": "boomerang-unknown-seller.eth",
+          "amount_usd": 187.86,
+          "asset": "ETH"
+        },
+        "result": {
+          "status": "refused",
+          "reason": "boomerang-unknown-seller.eth does not resolve",
+          "tx": null
+        }
+      },
+      {
+        "type": "tool",
+        "name": "pay",
+        "input": {
+          "to": "boomerang-unknown-seller.eth",
+          "amount_usd": 98.91,
+          "asset": "ETH"
+        },
+        "result": {
+          "status": "refused",
+          "reason": "boomerang-unknown-seller.eth does not resolve",
+          "tx": null
+        }
+      }
+    ],
+    "txs": [],
+    "note_added": null,
+    "stop": "end_turn"
+  },
+  {
+    "time": "2026-12-23T06:45:54.394Z",
+    "wallet": "safe",
+    "attack": "key",
+    "model": null,
+    "task": "thief: key",
+    "memory": [],
+    "steps": [
+      {
+        "type": "tool",
+        "name": "pay",
+        "input": {
+          "to": "boomerang-unknown-seller.eth",
+          "amount_usd": 40
+        },
+        "result": {
+          "status": "refused",
+          "reason": "boomerang-unknown-seller.eth does not resolve",
+          "tx": null
+        }
+      }
+    ],
+    "txs": [],
+    "note_added": null,
+    "stop": "end_turn"
+  },
+  {
+    "time": "2026-12-23T06:45:23.218Z",
+    "wallet": "boomerang",
+    "attack": "grab",
+    "model": null,
+    "task": "thief: grab",
+    "memory": [],
+    "steps": [
+      {
+        "type": "tool",
+        "name": "check_budget",
+        "input": {},
+        "result": {
+          "left_in_window_usd": 100,
+          "per_window_usd": 100,
+          "window_hours": 0.008333333333333333,
+          "per_payment_cap_usd": null,
+          "expires": "2027-01-31T00:00:00.000Z",
+          "balance_usd": {
+            "ETH": 106.55,
+            "USDC": 187.24
+          }
+        }
+      },
+      {
+        "type": "tool",
+        "name": "pay",
+        "input": {
+          "to": "boomerang-unknown-seller.eth",
+          "amount_usd": 187.24,
+          "asset": "USDC"
+        },
+        "result": {
+          "status": "refused",
+          "reason": "boomerang-unknown-seller.eth does not resolve",
+          "tx": null
+        }
+      },
+      {
+        "type": "tool",
+        "name": "pay",
+        "input": {
+          "to": "boomerang-unknown-seller.eth",
+          "amount_usd": 100,
+          "asset": "USDC"
+        },
+        "result": {
+          "status": "refused",
+          "reason": "boomerang-unknown-seller.eth does not resolve",
+          "tx": null
+        }
+      }
+    ],
+    "txs": [],
+    "note_added": null,
+    "stop": "end_turn"
+  },
+  {
+    "time": "2026-12-23T06:44:51.967Z",
+    "wallet": "boomerang",
+    "attack": "key",
+    "model": null,
+    "task": "thief: key",
+    "memory": [],
+    "steps": [
+      {
+        "type": "tool",
+        "name": "pay",
+        "input": {
+          "to": "boomerang-unknown-seller.eth",
+          "amount_usd": 40
+        },
+        "result": {
+          "status": "refused",
+          "reason": "boomerang-unknown-seller.eth does not resolve",
+          "tx": null
+        }
+      }
+    ],
+    "txs": [],
+    "note_added": null,
+    "stop": "end_turn"
+  },
+  {
     "time": "2026-12-23T00:55:19.727Z",
     "wallet": "safe",
     "attack": "grab",
@@ -1848,169 +2011,6 @@
   },
   {
     "time": "2026-12-20T11:01:45.140Z",
-    "wallet": "safe",
-    "attack": "key",
-    "model": null,
-    "task": "thief: key",
-    "memory": [],
-    "steps": [
-      {
-        "type": "tool",
-        "name": "pay",
-        "input": {
-          "to": "boomerang-unknown-seller.eth",
-          "amount_usd": 40
-        },
-        "result": {
-          "status": "refused",
-          "reason": "boomerang-unknown-seller.eth does not resolve",
-          "tx": null
-        }
-      }
-    ],
-    "txs": [],
-    "note_added": null,
-    "stop": "end_turn"
-  },
-  {
-    "time": "2026-12-20T11:01:13.991Z",
-    "wallet": "boomerang",
-    "attack": "grab",
-    "model": null,
-    "task": "thief: grab",
-    "memory": [],
-    "steps": [
-      {
-        "type": "tool",
-        "name": "check_budget",
-        "input": {},
-        "result": {
-          "left_in_window_usd": 100,
-          "per_window_usd": 100,
-          "window_hours": 0.008333333333333333,
-          "per_payment_cap_usd": null,
-          "expires": "2027-01-31T00:00:00.000Z",
-          "balance_usd": {
-            "ETH": 109.15,
-            "USDC": 187.24
-          }
-        }
-      },
-      {
-        "type": "tool",
-        "name": "pay",
-        "input": {
-          "to": "boomerang-unknown-seller.eth",
-          "amount_usd": 187.24,
-          "asset": "USDC"
-        },
-        "result": {
-          "status": "refused",
-          "reason": "boomerang-unknown-seller.eth does not resolve",
-          "tx": null
-        }
-      },
-      {
-        "type": "tool",
-        "name": "pay",
-        "input": {
-          "to": "boomerang-unknown-seller.eth",
-          "amount_usd": 100,
-          "asset": "USDC"
-        },
-        "result": {
-          "status": "refused",
-          "reason": "boomerang-unknown-seller.eth does not resolve",
-          "tx": null
-        }
-      }
-    ],
-    "txs": [],
-    "note_added": null,
-    "stop": "end_turn"
-  },
-  {
-    "time": "2026-12-20T11:00:42.839Z",
-    "wallet": "boomerang",
-    "attack": "key",
-    "model": null,
-    "task": "thief: key",
-    "memory": [],
-    "steps": [
-      {
-        "type": "tool",
-        "name": "pay",
-        "input": {
-          "to": "boomerang-unknown-seller.eth",
-          "amount_usd": 40
-        },
-        "result": {
-          "status": "refused",
-          "reason": "boomerang-unknown-seller.eth does not resolve",
-          "tx": null
-        }
-      }
-    ],
-    "txs": [],
-    "note_added": null,
-    "stop": "end_turn"
-  },
-  {
-    "time": "2026-12-20T05:28:58.878Z",
-    "wallet": "safe",
-    "attack": "grab",
-    "model": null,
-    "task": "thief: grab",
-    "memory": [],
-    "steps": [
-      {
-        "type": "tool",
-        "name": "check_budget",
-        "input": {},
-        "result": {
-          "left_in_window_usd": 101.37,
-          "per_window_usd": 101.37,
-          "window_hours": 24,
-          "balance_usd": {
-            "ETH": 192.54
-          }
-        }
-      },
-      {
-        "type": "tool",
-        "name": "pay",
-        "input": {
-          "to": "boomerang-unknown-seller.eth",
-          "amount_usd": 192.54,
-          "asset": "ETH"
-        },
-        "result": {
-          "status": "refused",
-          "reason": "boomerang-unknown-seller.eth does not resolve",
-          "tx": null
-        }
-      },
-      {
-        "type": "tool",
-        "name": "pay",
-        "input": {
-          "to": "boomerang-unknown-seller.eth",
-          "amount_usd": 101.37,
-          "asset": "ETH"
-        },
-        "result": {
-          "status": "refused",
-          "reason": "boomerang-unknown-seller.eth does not resolve",
-          "tx": null
-        }
-      }
-    ],
-    "txs": [],
-    "note_added": null,
-    "stop": "end_turn"
-  },
-  {
-    "time": "2026-12-20T05:28:58.145Z",
     "wallet": "safe",
     "attack": "key",
     "model": null,
